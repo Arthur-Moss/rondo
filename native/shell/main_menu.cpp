@@ -140,7 +140,7 @@ class MainMenuScreen : public Screen {
     list_.draw(e, 0, pad);
     e.c.layer(0);
     e.c.fill({lw, 0, 1, h}, 0x24ffffff);
-    Rect pane{lw + e.dp(8), e.dp(8), w - lw - e.dp(16), h - e.dp(16)};
+    Rect pane{lw + e.dp(8), float(e.dp(8)), w - lw - e.dp(16), h - e.dp(16)};
     float u = fade_.progress(e.now);
     if (from_ && from_ != shown_ && u < 1) {
       drawPane(e, pane, from_, 1, 1 - easeInOutCubic(clamp01(2 * u)));
