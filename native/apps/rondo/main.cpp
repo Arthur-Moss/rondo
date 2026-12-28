@@ -340,7 +340,7 @@ int main(int argc, char** argv) {
   Covers covers(loader);
   covers.reserve(int(floorf(26 * pal.scale + 0.5f)), int(floorf(26 * pal.scale + 0.5f)), 96);
   // Now Playing's artwork, its backdrop and the lyrics' thumbnail; the main menu's pane
-  for (float u : {140.f, 22.f, 98.f, 24.f}) covers.reserve(int(floorf(u * pal.scale + 0.5f)), int(floorf(u * pal.scale + 0.5f)), 3);
+  for (float u : {140.f, 132.f, 22.f, 98.f, 24.f}) covers.reserve(int(floorf(u * pal.scale + 0.5f)), int(floorf(u * pal.scale + 0.5f)), 3);
   covers.reserve(int(floorf(34 * pal.scale + 0.5f)), int(floorf(34 * pal.scale + 0.5f)), 24);  // MUSIC rows
   covers.reserve(6, 6, 3);
   {  // the list thumbnails, decoded once into the cache while nothing moves
@@ -406,7 +406,7 @@ int main(int argc, char** argv) {
     for (int px : {int(floorf(15 * pal.scale + 0.5f)), int(floorf(12 * pal.scale + 0.5f))})  // the keyboard's labels
       for (bool bold : {false, true}) warmFonts.push_back(text.font(bold ? Weight::Bold : Weight::Regular, float(px)));
     // Now Playing: the title, the artist; the lyrics' sung line
-    for (float sp : {17.f, 17.5f}) warmFonts.push_back(text.font(Weight::Bold, sp * pal.scale));
+    for (float sp : {17.f, 17.5f, 20.f}) warmFonts.push_back(text.font(Weight::Bold, sp * pal.scale));
     warmFonts.push_back(text.font(Weight::Regular, 13 * pal.scale));
     warmFonts.push_back(text.font(Weight::Bold, 13 * pal.scale));  // the selected MUSIC row
     warmDigits = {text.font(Weight::Bold, 26 * pal.scale)};        // the scrub bubble's time
@@ -464,7 +464,7 @@ int main(int argc, char** argv) {
     auto u = [&](float v) { return int(floorf(v * pal.scale + 0.5f)); };
     covers.reserve(u(26), u(26), 96);
     covers.reserve(u(34), u(34), 24);
-    for (float v : {140.f, 22.f, 98.f, 24.f}) covers.reserve(u(v), u(v), 3);
+    for (float v : {140.f, 132.f, 22.f, 98.f, 24.f}) covers.reserve(u(v), u(v), 3);
   };
   int64_t lastPeriodic = 0, lastLog = 0;
   // both cores at full speed while anything moves, a video plays or the card is read, and a second
