@@ -22,6 +22,7 @@ jobs:
 
       - name: Install the pinned Android toolchain
         run: |
+          echo "ANDROID_SDK=$ANDROID_HOME" >> "$GITHUB_ENV"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;23.2.8568313" "cmake;3.22.1"
           # Upstream's scripts name the macOS NDK folder; on Linux the equivalent tools are linux-x86_64.
