@@ -507,7 +507,7 @@ class NowPlayingScreen : public Screen {
       Label src = label(e, source, 9, true, cw - e.dp(12));
       float sh = float(e.dp(16));
       e.c.layer(2);
-      e.c.shape({mx, my, src.w + e.dp(12), sh}, sh / 2, 0x18ffffff);
+      e.c.shape({mx, my, src.w + float(e.dp(12)), sh}, sh / 2, 0x18ffffff);
       e.c.layer(4);
       drawLabel(e, src, mx + e.dp(6), my + float((int(sh) - src.h) / 2), whiteA(175));
     }
