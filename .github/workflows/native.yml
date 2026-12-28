@@ -31,13 +31,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends e2fsprogs unzip libdigest-sha-perl
-          mkdir -p firmware/work native/sysroot/system-lib
+          mkdir -p firmware/work native/sysroot
+          rm -rf native/sysroot/lib native/sysroot/system-lib
           curl -fL --retry 8 --retry-delay 3 --retry-all-errors \
             -o firmware/work/base-rom.zip \
             https://github.com/y1-community/y1-ata-rom/releases/download/0.1/rom.zip
           echo "d3b79ca460a3d3ec2c41ba57893127a0f9a90278e374dd33cdb5de5bb46e367e  firmware/work/base-rom.zip" | shasum -a 256 -c -
           unzip -q firmware/work/base-rom.zip -d firmware/work/rom
-          debugfs -R "rdump /lib $PWD/native/sysroot/system-lib" firmware/work/rom/system.img
+          debugfs -R "rdump /lib $PWD/native/sysroot" firmware/work/rom/system.img 2>firmware/work/debugfs-sysroot.log
+          mv native/sysroot/lib native/sysroot/system-lib
           bash tools/native/sysroot.sh
 
       - name: Build native dependencies
