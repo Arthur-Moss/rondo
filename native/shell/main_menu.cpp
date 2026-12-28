@@ -7,7 +7,7 @@
 
 namespace rondo::shell {
 
-// MainMenuScreen: the menu on the left (190 units), a preview of the selected entry on the right.
+// MainMenuScreen: the menu on the left (172 units), an inset preview of the selected entry on the right.
 class MainMenuScreen : public Screen {
  public:
   // The pane changes in 180 ms: the backgrounds cross over the whole time, the old glyph and name fade
@@ -17,6 +17,7 @@ class MainMenuScreen : public Screen {
   // back to the pane that was going is the same fade reversed; another one replaces the pane coming in
   // (first half) or makes the one coming in the one going (second half).
   MainMenuScreen() {
+    list_.style = RowStyle::Music;
     list_.onSelectionChanged = [this] {
       const Row* r = list_.selectedRow();
       if (!r || r->tile == shown_) return;
@@ -129,15 +130,17 @@ class MainMenuScreen : public Screen {
   }
   void draw(Env& e, float w, float h) override {
     now_ = e.now;
-    const Palette& p = e.p;
     e.c.layer(0);
-    e.c.fill({0, 0, w, h}, p.shellBg);
-    float lw = float(e.dp(190)), pad = float(e.dp(3));
-    list_.layout(e, lw, h - pad);
+    e.c.fillGradient({0, 0, w, h}, rgb(0x131d29), rgb(0x070b12));
+    // A quiet navigation rail and an inset preview: the stock RowList still owns scrolling,
+    // selection and every action, but its MUSIC cards read naturally on the dark launcher.
+    float lw = float(e.dp(172)), pad = float(e.dp(6));
+    e.c.fill({0, 0, lw, h}, 0xb8101721);
+    list_.layout(e, lw, h - 2 * pad);
     list_.draw(e, 0, pad);
     e.c.layer(0);
-    e.c.fill({lw, 0, 1, h}, p.barLine);
-    Rect pane{lw + 1, 0, w - lw - 1, h};
+    e.c.fill({lw, 0, 1, h}, 0x24ffffff);
+    Rect pane{lw + e.dp(8), e.dp(8), w - lw - e.dp(16), h - e.dp(16)};
     float u = fade_.progress(e.now);
     if (from_ && from_ != shown_ && u < 1) {
       drawPane(e, pane, from_, 1, 1 - easeInOutCubic(clamp01(2 * u)));
@@ -183,7 +186,7 @@ class MainMenuScreen : public Screen {
     artColor(e, artOf(path, 300), e.dp(98), &base);
     e.c.layer(0);
     e.c.pushAlpha(bg);
-    e.c.fillGradient(pane, darker(base, 1.0f), darker(base, 0.45f));
+    e.c.fillGradient(pane, darker(base, 0.58f), darker(base, 0.18f));
     e.c.popAlpha();
     if (fg <= 0) return;
     e.c.pushAlpha(fg);
@@ -235,10 +238,19 @@ class MainMenuScreen : public Screen {
     };
     e.c.layer(0);
     e.c.pushAlpha(bg);
-    fillDiagonal(e.c, pane, tile->top, tile->bottom, darker(tile->bottom, 0.7f));
+    e.c.fillGradient(pane, darker(tile->top, 0.52f), darker(tile->bottom, 0.16f));
+    e.c.fill({pane.x, pane.y, e.dpf(3), pane.h}, tile->top);
     e.c.popAlpha();
     if (fg <= 0) return;
     e.c.pushAlpha(fg);
+    int index = 0;
+    for (int i = 0; i < int(list_.rows().size()); i++)
+      if (list_.rows()[size_t(i)].tile == tile) index = i + 1;
+    if (index) {
+      Label position = label(e, std::to_string(index) + " / " + std::to_string(list_.rows().size()), 9, true);
+      e.c.layer(4);
+      drawLabel(e, position, pane.x + e.dp(10), pane.y + e.dp(8), 0xa8ffffff);
+    }
     int padX = e.dp(10), padY = e.dp(8);
     float ix = pane.x + padX, iy = pane.y + padY, iw = pane.w - 2 * padX, ih = pane.h - 2 * padY;
     int box = e.dp(98);
