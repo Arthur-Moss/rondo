@@ -20,6 +20,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
       - name: Install the pinned Android toolchain
         run: |
           echo "ANDROID_SDK=$ANDROID_HOME" >> "$GITHUB_ENV"
@@ -58,4 +67,22 @@ jobs:
         with:
           name: rondo-y1-now-playing
           path: native/build/y1/rondo
+          if-no-files-found: error
+
+      - name: Package the Y1 test firmware
+        run: |
+          export STRIP="$ANDROID_SDK/ndk/23.2.8568313/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip"
+          node -e 'const fs=require("fs"),crypto=require("crypto");const {privateKey}=crypto.generateKeyPairSync("ed25519");fs.writeFileSync("firmware/work/bundle-ed25519.pem",privateKey.export({type:"pkcs8",format:"pem"}));'
+          bash tools/native/bundle.sh firmware/work/bundle-ed25519.pem
+          bundle=$(find native/build/bundle -maxdepth 1 -name 'rondo-*.rondo' -print -quit)
+          test -n "$bundle"
+          out="firmware/out/rondo-now-playing-${GITHUB_SHA::7}.zip"
+          bash firmware/build.sh "$bundle" "$out"
+          unzip -t "$out"
+          sha256sum "$out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rondo-y1-now-playing-firmware
+          path: firmware/out/rondo-now-playing-*.zip
           if-no-files-found: error
