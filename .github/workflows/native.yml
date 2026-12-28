@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: ubuntu-26.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
@@ -24,11 +24,13 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;23.2.8568313" "cmake;3.22.1"
+          # Upstream's scripts name the macOS NDK folder; on Linux the equivalent tools are linux-x86_64.
+          ln -s linux-x86_64 "$ANDROID_HOME/ndk/23.2.8568313/toolchains/llvm/prebuilt/darwin-x86_64"
 
       - name: Extract the Y1 system libraries
         run: |
-          brew install e2fsprogs
-          export PATH="$(brew --prefix e2fsprogs)/sbin:$PATH"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends e2fsprogs unzip libdigest-sha-perl
           mkdir -p firmware/work native/sysroot/system-lib
           curl -fL --retry 8 --retry-delay 3 --retry-all-errors \
             -o firmware/work/base-rom.zip \
