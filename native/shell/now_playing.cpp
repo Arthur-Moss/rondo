@@ -305,9 +305,10 @@ LyricsLoader g_lyricsLoader;
 
 class NowPlayingScreen : public Screen {
  public:
-  // "Open lyrics automatically" (dashboard) applies when Now Playing opens; the page stays for the next visit
+  // Opening Now Playing starts on playback unless the user explicitly chose automatic lyrics.
+  // Center still toggles lyrics for this visit; "Open lyrics automatically" controls every new one.
   NowPlayingScreen() {
-    showLyrics(lyricsOn() || g_config.behavior.lyricsOnOpen);
+    showLyrics(g_config.behavior.lyricsOnOpen);
     // an audiobook: the chapter playing is what the bar and the scrubber cover
     scrub_.range = [](int64_t& lo, int64_t& hi) {
       PlayerState s = g_player.state();
@@ -724,7 +725,7 @@ class NowPlayingScreen : public Screen {
   int lastChapter_ = -1, chapterDir_ = 1;
   int64_t chapterAt_ = 0;
   static bool& lyricsOn() {
-    static bool on = false;  // the lyrics page stays open for the next visit to Now Playing
+    static bool on = false;  // the open screen's mode; the constructor resets it for each new visit
     return on;
   }
   void showLyrics(bool on) {
