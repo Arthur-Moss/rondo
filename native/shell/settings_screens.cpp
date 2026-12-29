@@ -19,6 +19,7 @@
 
 #include "../core/lang.h"
 #include "app.h"
+#include "declarative_screen.h"
 #include "screens.h"
 #include "subtitles.h"
 
@@ -260,6 +261,13 @@ class ThemeScreen : public ShellListScreen {
     menu.chevron = true;
     menu.onSelect = [] { g_app->push(std::unique_ptr<Screen>(new MenuOrderScreen())); };
     rows.push_back(menu);
+    Row preview;
+    preview.title = tr("settings.theme.scenePreview");
+    preview.trailing = "JSON";
+    preview.tile = &tiles::theme;
+    preview.chevron = true;
+    preview.onSelect = [] { g_app->push(makeScenePreview()); };
+    rows.push_back(preview);
     list_.setRows(std::move(rows), true);
   }
   Tile swatch_{Icon::Check, 0, 0};

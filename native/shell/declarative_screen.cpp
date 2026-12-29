@@ -1,0 +1,70 @@
+#include "declarative_screen.h"
+
+#include <utility>
+
+#include "../core/lang.h"
+
+namespace rondo::shell {
+
+DeclarativeScreen::DeclarativeScreen(std::string title, std::string sceneId)
+    : title_(std::move(title)), scene_(std::move(sceneId)) {}
+
+void DeclarativeScreen::onShow() { scene_.refresh(g_dashboardAssets, now_ns(), true); }
+bool DeclarativeScreen::tick(int64_t now) { return scene_.refresh(g_dashboardAssets, now); }
+
+void DeclarativeScreen::draw(Env& e, float w, float h) {
+  if (scene_.valid()) {
+    SceneContext context{e};
+    context.width = w, context.height = h;
+    context.bindings = sceneBindings();
+    scene_.draw(context);
+    return;
+  }
+  e.c.fill({0, 0, w, h}, rgb(0x252a33));
+  Label message = label(e, tr("scene.unavailable"), 14, true, w - e.dp(32));
+  drawLabel(e, message, e.dp(16), e.dp(16), rgb(0xf5f2ea));
+}
+
+namespace {
+
+class PreviewBindings final : public SceneBindings {
+ public:
+  explicit PreviewBindings(const DeclarativeScene& scene) : scene_(scene) {}
+
+  std::string text(const std::string& name) const override {
+    if (name == "title") return tr("settings.theme.scenePreview");
+    if (name == "version") return std::string("Rondo ") + kVersion;
+    if (name == "source") return scene_.source();
+    if (name == "hint") return tr("settings.theme.scenePreviewHint");
+    return "";
+  }
+  bool flag(const std::string& name) const override {
+    if (name == "external") return scene_.source().rfind("/storage/", 0) == 0;
+    return false;
+  }
+  float number(const std::string& name) const override {
+    if (name == "textScale") return g_config.theme.textScale;
+    return 0;
+  }
+
+ private:
+  const DeclarativeScene& scene_;
+};
+
+class ScenePreviewScreen final : public DeclarativeScreen {
+ public:
+  ScenePreviewScreen()
+      : DeclarativeScreen(tr("settings.theme.scenePreview"), "scene_preview"), bindings_(scene()) {}
+
+ protected:
+  const SceneBindings* sceneBindings() const override { return &bindings_; }
+
+ private:
+  PreviewBindings bindings_;
+};
+
+}  // namespace
+
+std::unique_ptr<Screen> makeScenePreview() { return std::make_unique<ScenePreviewScreen>(); }
+
+}  // namespace rondo::shell
