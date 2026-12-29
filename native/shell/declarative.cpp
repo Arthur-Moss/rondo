@@ -332,20 +332,41 @@ void drawText(DeclarativeScene::Impl& s, yyjson_val* node, Rect r) {
 }
 
 Icon iconNamed(const std::string& name) {
-  if (name == "Play") return Icon::Play;
-  if (name == "Pause") return Icon::Pause;
-  if (name == "Note") return Icon::Note;
-  if (name == "Book") return Icon::Book;
-  if (name == "Shuffle") return Icon::Shuffle;
-  if (name == "Repeat") return Icon::Repeat;
-  if (name == "Moon") return Icon::Moon;
-  if (name == "Wifi") return Icon::Wifi;
-  if (name == "Volume") return Icon::Volume;
-  if (name == "Queue") return Icon::Queue;
+  struct Named { const char* name; Icon icon; };
+  static const Named icons[] = {
+      {"Chevron", Icon::Chevron}, {"Play", Icon::Play}, {"Pause", Icon::Pause}, {"Battery", Icon::Battery},
+      {"Wifi", Icon::Wifi}, {"Search", Icon::Search}, {"Note", Icon::Note}, {"Shuffle", Icon::Shuffle},
+      {"Repeat", Icon::Repeat}, {"Volume", Icon::Volume}, {"Check", Icon::Check}, {"Bluetooth", Icon::Bluetooth},
+      {"Gear", Icon::Gear}, {"Folder", Icon::Folder}, {"Bars", Icon::Bars}, {"Info", Icon::Info},
+      {"Person", Icon::Person}, {"Disc", Icon::Disc}, {"Sun", Icon::Sun}, {"Timer", Icon::Timer},
+      {"Screen", Icon::Screen}, {"Cloud", Icon::Cloud}, {"Radio", Icon::Radio}, {"Power", Icon::Power},
+      {"Theme", Icon::Theme}, {"Playlist", Icon::Playlist}, {"Plus", Icon::Plus}, {"Trash", Icon::Trash},
+      {"Refresh", Icon::Refresh}, {"Shorts", Icon::Shorts}, {"Clock", Icon::Clock}, {"Star", Icon::Star},
+      {"Photo", Icon::Photo}, {"File", Icon::File}, {"Headphones", Icon::Headphones}, {"Film", Icon::Film},
+      {"People", Icon::People}, {"Tag", Icon::Tag}, {"Flame", Icon::Flame}, {"History", Icon::History},
+      {"Sparkle", Icon::Sparkle}, {"Stack", Icon::Stack}, {"Tree", Icon::Tree}, {"Sliders", Icon::Sliders},
+      {"Gauge", Icon::Gauge}, {"Vibrate", Icon::Vibrate}, {"Wheel", Icon::Wheel}, {"Chip", Icon::Chip},
+      {"Key", Icon::Key}, {"Diamond", Icon::Diamond}, {"Queue", Icon::Queue}, {"Seek", Icon::Seek},
+      {"Download", Icon::Download}, {"Sync", Icon::Sync}, {"Usb", Icon::Usb}, {"Device", Icon::Device},
+      {"Broadcast", Icon::Broadcast}, {"Library", Icon::Library}, {"Mic", Icon::Mic}, {"Type", Icon::Type},
+      {"Menu", Icon::Menu}, {"Wand", Icon::Wand}, {"Bolt", Icon::Bolt}, {"Lock", Icon::Lock},
+      {"Captions", Icon::Captions}, {"Globe", Icon::Globe}, {"Book", Icon::Book}, {"Bookmark", Icon::Bookmark},
+      {"Moon", Icon::Moon}, {"Podcast", Icon::Podcast}, {"Chat", Icon::Chat}, {"Send", Icon::Send},
+      {"Ticks", Icon::Ticks}, {"Tick", Icon::Tick}, {"Smile", Icon::Smile},
+  };
+  for (const Named& named : icons) if (name == named.name) return named.icon;
   return Icon::Note;
 }
 
 void drawChildren(DeclarativeScene::Impl& s, yyjson_val* children, Rect parent);
+
+std::string resourcePath(DeclarativeScene::Impl& s, yyjson_val* node) {
+  std::string bind = str(node, "bind");
+  std::string path = bind.empty() ? str(node, "path") : s.context->bindings ? s.context->bindings->text(bind) : "";
+  if (path.empty() || path[0] == '/') return path;
+  size_t slash = s.activeSource.rfind('/');
+  return (slash == std::string::npos ? "" : s.activeSource.substr(0, slash + 1)) + path;
+}
 
 Rect hitArea(DeclarativeScene::Impl& s, yyjson_val* node, Rect fallback) {
   yyjson_val* area = yyjson_obj_get(node, "hitArea");
@@ -387,16 +408,22 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
     remember(s, node, logical);
   } else if (type == "icon") {
     std::string bind = str(node, "bind"), name = str(node, "icon", "Note");
-    if (s.playback) {
-      const PlayerState& st = *s.playback->state;
-      if (bind == "playback") name = st.playing ? "Play" : "Pause";
-      else if (bind == "artworkPlaceholder") name = s.playback->book ? "Book" : "Note";
-      else if (!bind.empty()) name = bind;
+    if (s.playback && bind == "playback") name = s.playback->state->playing ? "Play" : "Pause";
+    else if (s.playback && bind == "artworkPlaceholder") name = s.playback->book ? "Book" : "Note";
+    else if (!bind.empty()) {
+      std::string bound = textValue(s, bind, node);
+      if (!bound.empty()) name = bound;
     }
     Color ink = colorOf(s, yyjson_obj_get(node, "color"));
     std::string active = str(node, "activeBind");
     if (!active.empty() && dataBool(s, active)) ink = colorOf(s, yyjson_obj_get(node, "activeColor"), ink);
     e.icons.draw(e.c, iconNamed(name), r, ink);
+  } else if (type == "image") {
+    std::string path = resourcePath(s, node);
+    float a = 0;
+    if (!path.empty())
+      if (const Texture* tx = e.covers.get(path, std::max(1, int(r.w)), std::max(1, int(r.h)), 0, e.now, &a))
+        e.c.image(*tx, r, {0, 0, 1, 1}, e.dpf(num(node, "radius", 0)), withAlpha(0xffffffff, a));
   } else if (type == "button") {
     int index = int(s.actions.size());
     s.actions.push_back(str(node, "action"));
@@ -504,7 +531,7 @@ bool validateNodes(yyjson_val* nodes, int depth, int* count) {
   yyjson_arr_foreach(nodes, i, n, node) {
     if (++*count > 256 || !yyjson_is_obj(node)) return false;
     std::string type = str(node, "type");
-    static const char* const types[] = {"rect", "gradient", "text", "statusIcons", "icon", "button", "artwork", "progress", "group"};
+    static const char* const types[] = {"rect", "gradient", "text", "statusIcons", "icon", "image", "button", "artwork", "progress", "group"};
     bool known = false;
     for (const char* t : types) known |= type == t;
     if (!known) return false;

@@ -48,6 +48,7 @@ class PreviewBindings final : public SceneBindings {
     if (name == "source") return scene_.source();
     if (name == "hint") return tr("settings.theme.scenePreviewHint");
     if (name == "button") return tr("settings.theme.scenePreviewToggle");
+    if (name == "icon") return "Info";
     return "";
   }
   bool flag(const std::string& name) const override {

@@ -46,14 +46,22 @@
         },
         {
           "type": "icon",
-          "icon": "Note",
+          "bind": "icon",
           "frame": { "x": 16, "y": 18, "w": 36, "h": 36 },
           "color": "accent"
         },
         {
+          "type": "image",
+          "path": "scene_preview.png",
+          "frame": { "x": "parent.w-80", "y": 16, "w": 64, "h": 64 },
+          "radius": 10,
+          "opacity": 0.92,
+          "layer": 2
+        },
+        {
           "type": "text",
           "bind": "title",
-          "frame": { "x": 64, "y": 18, "w": "parent.w-80", "h": 28 },
+          "frame": { "x": 64, "y": 18, "w": "parent.w-160", "h": 28 },
           "fontSize": 20,
           "bold": true,
           "color": "ink"
@@ -61,7 +69,7 @@
         {
           "type": "text",
           "bind": "version",
-          "frame": { "x": 64, "y": 48, "w": "parent.w-80", "h": 18 },
+          "frame": { "x": 64, "y": 48, "w": "parent.w-160", "h": 18 },
           "fontSize": 11,
           "color": "muted"
         },
