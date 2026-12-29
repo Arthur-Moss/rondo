@@ -10,6 +10,10 @@ on:
       - firmware/rondo/**
       - .github/workflows/native.yml
 
+concurrency:
+  group: native-y1-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
