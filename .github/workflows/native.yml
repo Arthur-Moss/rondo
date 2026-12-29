@@ -8,6 +8,7 @@ on:
       - native/**
       - tools/native/**
       - firmware/rondo/**
+      - firmware/build.sh
       - .github/workflows/native.yml
 
 concurrency:
