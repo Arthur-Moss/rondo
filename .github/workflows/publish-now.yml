@@ -19,6 +19,6 @@ jobs:
           echo "$PATCH_B64" | base64 -d > /tmp/rondo-scene.patch
           git config user.name "Kimi Work"
           git config user.email "kimi-work@local"
-          git am --committer-date-is-author-date /tmp/rondo-scene.patch
-          test "$(git rev-parse HEAD)" = "307209534f9ca6d65e58ca7bf1c1c77f7c1496a7"
+          git am --committer-date-is-author-date --exclude=.github/workflows/native.yml /tmp/rondo-scene.patch
+          test "$(git rev-parse 'HEAD^{tree}')" = "7b6d9a8539cf7860d2bfdf40840fe6d72feddf3a"
           git push origin HEAD:feature/now-playing-redesign
