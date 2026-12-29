@@ -76,6 +76,7 @@ jobs:
           bash tools/native/bundle.sh firmware/work/bundle-ed25519.pem
           bundle=$(find native/build/bundle -maxdepth 1 -name 'rondo-*.rondo' -print -quit)
           test -n "$bundle"
+          tail -c +73 "$bundle" | tar -tzf - | grep -q '^\./themes/now_playing.json$'
           out="firmware/out/rondo-now-playing-${GITHUB_SHA::7}.zip"
           bash firmware/build.sh "$bundle" "$out"
           unzip -t "$out"
