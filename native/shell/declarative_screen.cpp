@@ -58,6 +58,7 @@ class PreviewBindings final : public SceneBindings {
   }
   float number(const std::string& name) const override {
     if (name == "textScale") return g_config.theme.textScale;
+    if (name == "previewProgress") return active_ ? 1.f : 0.f;
     return 0;
   }
 

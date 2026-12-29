@@ -134,6 +134,18 @@
           }
         },
         {
+          "type": "progress",
+          "value": "previewProgress",
+          "max": 1,
+          "frame": { "x": 16, "y": 222, "w": "parent.w-32", "h": 10 },
+          "trackColor": "#30ffffff",
+          "playedColor": "accent",
+          "thumb": 0,
+          "bar": 2,
+          "opacity": 0.9,
+          "layer": 1
+        },
+        {
           "type": "text",
           "bind": "hint",
           "frame": { "x": 16, "bottom": "parent.h-16", "w": "parent.w-32" },

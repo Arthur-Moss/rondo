@@ -471,15 +471,23 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
       } else if (c.artMissing) *c.artMissing = isStream(c.path);
     } else if (c.artMissing) *c.artMissing = false;
     e.c.popClip();
-  } else if (type == "progress" && s.playback) {
-    const PlaybackSceneContext& c = *s.playback;
-    const PlayerState& st = *c.state;
-    int64_t lo = c.book ? c.chapterLo : 0;
-    int64_t len = c.book ? c.chapterHi - c.chapterLo : st.durationMs;
-    float fraction = len > 0 ? float(st.positionMs - lo) / float(len) : 0;
+  } else if (type == "progress") {
+    float fraction = 0, marker = -1;
+    if (s.playback) {
+      const PlaybackSceneContext& c = *s.playback;
+      const PlayerState& st = *c.state;
+      int64_t lo = c.book ? c.chapterLo : 0;
+      int64_t len = c.book ? c.chapterHi - c.chapterLo : st.durationMs;
+      fraction = len > 0 ? float(st.positionMs - lo) / float(len) : 0;
+      marker = c.scrubMarker;
+    } else {
+      float value = expression(s, yyjson_obj_get(node, "value"), 0);
+      float maximum = expression(s, yyjson_obj_get(node, "max"), 1);
+      fraction = maximum > 0 ? std::clamp(value / maximum, 0.f, 1.f) : 0;
+    }
     progressBar(e, r, colorOf(s, yyjson_obj_get(node, "trackColor"), 0x2dffffff),
                 colorOf(s, yyjson_obj_get(node, "playedColor")), fraction, int(num(node, "thumb", 0)),
-                int(num(node, "bar", 2)), c.scrubMarker);
+                int(num(node, "bar", 2)), marker);
   } else if (type == "group") {
     e.c.pushOffset(r.x, r.y);
     if (boolean(node, "clip", false)) e.c.pushClip({0, 0, r.w, r.h});
