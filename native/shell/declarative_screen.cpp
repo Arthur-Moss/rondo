@@ -9,8 +9,19 @@ namespace rondo::shell {
 DeclarativeScreen::DeclarativeScreen(std::string title, std::string sceneId)
     : title_(std::move(title)), scene_(std::move(sceneId)) {}
 
-void DeclarativeScreen::onShow() { scene_.refresh(g_dashboardAssets, now_ns(), true); }
-bool DeclarativeScreen::tick(int64_t now) { return scene_.refresh(g_dashboardAssets, now); }
+void DeclarativeScreen::onShow() {
+  dirty_ = true;
+  scene_.refresh(g_dashboardAssets, now_ns(), true);
+}
+bool DeclarativeScreen::onAction(Action action, int steps) {
+  bool handled = scene_.handleAction(action, steps, [this](const std::string& name) { return sceneAction(name); });
+  dirty_ |= handled;
+  return handled;
+}
+bool DeclarativeScreen::tick(int64_t now) {
+  bool changed = scene_.refresh(g_dashboardAssets, now);
+  return std::exchange(dirty_, false) || changed;
+}
 
 void DeclarativeScreen::draw(Env& e, float w, float h) {
   if (scene_.valid()) {
@@ -29,17 +40,19 @@ namespace {
 
 class PreviewBindings final : public SceneBindings {
  public:
-  explicit PreviewBindings(const DeclarativeScene& scene) : scene_(scene) {}
+  PreviewBindings(const DeclarativeScene& scene, const bool& active) : scene_(scene), active_(active) {}
 
   std::string text(const std::string& name) const override {
     if (name == "title") return tr("settings.theme.scenePreview");
     if (name == "version") return std::string("Rondo ") + kVersion;
     if (name == "source") return scene_.source();
     if (name == "hint") return tr("settings.theme.scenePreviewHint");
+    if (name == "button") return tr("settings.theme.scenePreviewToggle");
     return "";
   }
   bool flag(const std::string& name) const override {
     if (name == "external") return scene_.source().rfind("/storage/", 0) == 0;
+    if (name == "previewActive") return active_;
     return false;
   }
   float number(const std::string& name) const override {
@@ -49,17 +62,24 @@ class PreviewBindings final : public SceneBindings {
 
  private:
   const DeclarativeScene& scene_;
+  const bool& active_;
 };
 
 class ScenePreviewScreen final : public DeclarativeScreen {
  public:
   ScenePreviewScreen()
-      : DeclarativeScreen(tr("settings.theme.scenePreview"), "scene_preview"), bindings_(scene()) {}
+      : DeclarativeScreen(tr("settings.theme.scenePreview"), "scene_preview"), bindings_(scene(), active_) {}
 
  protected:
   const SceneBindings* sceneBindings() const override { return &bindings_; }
+  bool sceneAction(const std::string& name) override {
+    if (name != "togglePreview") return false;
+    active_ = !active_;
+    return true;
+  }
 
  private:
+  bool active_ = false;
   PreviewBindings bindings_;
 };
 

@@ -3,6 +3,7 @@
 #pragma once
 #include <stdint.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -74,6 +75,7 @@ class DeclarativeScene {
   std::string source() const;
   void draw(SceneContext& context);
   void draw(PlaybackSceneContext& context);
+  bool handleAction(Action action, int steps, const std::function<bool(const std::string&)>& handler);
 
   struct Impl;
  private:

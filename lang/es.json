@@ -973,6 +973,7 @@
     "settings.theme.menuShown": "{shown} de {total} visibles",
     "settings.theme.scenePreview": "Vista previa de la escena",
     "settings.theme.scenePreviewHint": "Sobrescribe esta pantalla con Rondo/themes/scene_preview.json en la tarjeta",
+    "settings.theme.scenePreviewToggle": "Cambiar estado",
     "settings.theme.shown": "Visible",
     "settings.theme.standard": "estándar",
     "settings.theme.textLarge": "Grande",

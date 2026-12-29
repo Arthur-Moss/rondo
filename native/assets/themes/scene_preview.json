@@ -108,6 +108,24 @@
           "color": "muted"
         },
         {
+          "id": "previewToggle",
+          "type": "button",
+          "action": "togglePreview",
+          "bind": "button",
+          "activeBind": "previewActive",
+          "frame": { "x": 16, "y": 172, "w": 176, "h": 36 },
+          "hitArea": { "x": 12, "y": 168, "w": 184, "h": 44 },
+          "radius": 8,
+          "paddingX": 8,
+          "fontSize": 11,
+          "bold": true,
+          "states": {
+            "default": { "background": "#30ffffff", "color": "ink" },
+            "focused": { "borderColor": "ink" },
+            "active": { "background": "accent", "color": "dark" }
+          }
+        },
+        {
           "type": "text",
           "bind": "hint",
           "frame": { "x": 16, "bottom": "parent.h-16", "w": "parent.w-32" },

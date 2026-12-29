@@ -50,6 +50,8 @@ struct DeclarativeScene::Impl {
   Rect parent;
   SceneContext* context = nullptr;
   PlaybackSceneContext* playback = nullptr;
+  std::vector<std::string> actions;
+  int focus = 0;
 
   ~Impl() { if (doc) yyjson_doc_free(doc); }
 };
@@ -345,6 +347,17 @@ Icon iconNamed(const std::string& name) {
 
 void drawChildren(DeclarativeScene::Impl& s, yyjson_val* children, Rect parent);
 
+Rect hitArea(DeclarativeScene::Impl& s, yyjson_val* node, Rect fallback) {
+  yyjson_val* area = yyjson_obj_get(node, "hitArea");
+  if (!yyjson_is_obj(area)) return fallback;
+  Rect r = fallback;
+  if (yyjson_obj_get(area, "x")) r.x = expression(s, yyjson_obj_get(area, "x"), r.x);
+  if (yyjson_obj_get(area, "y")) r.y = expression(s, yyjson_obj_get(area, "y"), r.y);
+  if (yyjson_obj_get(area, "w")) r.w = std::max(0.f, expression(s, yyjson_obj_get(area, "w"), r.w));
+  if (yyjson_obj_get(area, "h")) r.h = std::max(0.f, expression(s, yyjson_obj_get(area, "h"), r.h));
+  return r;
+}
+
 void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
   (void)screen;
   if (!visible(s, yyjson_obj_get(node, "visible"))) return;
@@ -384,6 +397,31 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
     std::string active = str(node, "activeBind");
     if (!active.empty() && dataBool(s, active)) ink = colorOf(s, yyjson_obj_get(node, "activeColor"), ink);
     e.icons.draw(e.c, iconNamed(name), r, ink);
+  } else if (type == "button") {
+    int index = int(s.actions.size());
+    s.actions.push_back(str(node, "action"));
+    bool focused = index == s.focus;
+    bool active = dataBool(s, str(node, "activeBind"));
+    Color background = colorOf(s, yyjson_obj_get(node, "background"), 0x2dffffff);
+    Color ink = colorOf(s, yyjson_obj_get(node, "color"));
+    Color border = 0xffffffff;
+    auto applyState = [&](const char* name) {
+      yyjson_val* state = yyjson_obj_get(yyjson_obj_get(node, "states"), name);
+      if (!yyjson_is_obj(state)) return;
+      if (yyjson_obj_get(state, "background")) background = colorOf(s, yyjson_obj_get(state, "background"), background);
+      if (yyjson_obj_get(state, "color")) ink = colorOf(s, yyjson_obj_get(state, "color"), ink);
+      if (yyjson_obj_get(state, "borderColor")) border = colorOf(s, yyjson_obj_get(state, "borderColor"), border);
+    };
+    applyState("default");
+    if (active) applyState("active");
+    if (focused) applyState("focused");
+    Rect area = hitArea(s, node, logical);
+    float radius = num(node, "radius", 0);
+    if (focused) e.c.shape(pixels(e, area), e.dpf(radius + 2), border);
+    e.c.shape(r, e.dpf(radius), background);
+    Label text = label(e, textValue(s, str(node, "bind"), node), num(node, "fontSize", 12), boolean(node, "bold", false),
+                       std::max(0.f, r.w - 2 * e.dpf(num(node, "paddingX", 8))));
+    drawLabel(e, text, r.x + (r.w - text.w) / 2, r.y + (r.h - text.h) / 2, ink);
   } else if (type == "artwork" && s.playback) {
     const PlaybackSceneContext& c = *s.playback;
     float radius = e.dpf(num(node, "radius", 0));
@@ -466,11 +504,16 @@ bool validateNodes(yyjson_val* nodes, int depth, int* count) {
   yyjson_arr_foreach(nodes, i, n, node) {
     if (++*count > 256 || !yyjson_is_obj(node)) return false;
     std::string type = str(node, "type");
-    static const char* const types[] = {"rect", "gradient", "text", "statusIcons", "icon", "artwork", "progress", "group"};
+    static const char* const types[] = {"rect", "gradient", "text", "statusIcons", "icon", "button", "artwork", "progress", "group"};
     bool known = false;
     for (const char* t : types) known |= type == t;
     if (!known) return false;
     if (yyjson_val* f = yyjson_obj_get(node, "frame")) if (!yyjson_is_obj(f)) return false;
+    if (type == "button") {
+      if (!yyjson_is_str(yyjson_obj_get(node, "action"))) return false;
+      if (yyjson_obj_get(node, "hitArea") && !yyjson_is_obj(yyjson_obj_get(node, "hitArea"))) return false;
+      if (yyjson_obj_get(node, "states") && !yyjson_is_obj(yyjson_obj_get(node, "states"))) return false;
+    }
     if (type == "group" && !validateNodes(yyjson_obj_get(node, "children"), depth + 1, count)) return false;
   }
   return true;
@@ -644,6 +687,7 @@ void DeclarativeScene::draw(SceneContext& context, PlaybackSceneContext* playbac
   s.playback = playback;
   if (playback) playback->previous = false;
   s.layouts.clear();
+  s.actions.clear();
   float scale = context.e.p.scale;
   Rect screen{0, 0, context.width / scale, context.height / scale};
   s.parent = screen;
@@ -651,9 +695,24 @@ void DeclarativeScene::draw(SceneContext& context, PlaybackSceneContext* playbac
   size_t i, n;
   yyjson_val* node;
   yyjson_arr_foreach(yyjson_obj_get(root, "components"), i, n, node) drawNode(s, node, screen);
+  if (s.focus >= int(s.actions.size())) s.focus = 0;
   context.e.c.layer(0);
   s.context = nullptr;
   s.playback = nullptr;
+}
+
+bool DeclarativeScene::handleAction(Action action, int steps, const std::function<bool(const std::string&)>& handler) {
+  Impl& s = *impl_;
+  if (s.actions.empty()) return false;
+  if (s.focus >= int(s.actions.size())) s.focus = 0;
+  if (action == Action::Up || action == Action::Down) {
+    int direction = action == Action::Down ? 1 : -1;
+    s.focus = std::clamp(s.focus + direction * steps, 0, int(s.actions.size()) - 1);
+    return true;
+  }
+  if (action != Action::Select || !handler) return false;
+  const std::string& name = s.actions[size_t(s.focus)];
+  return !name.empty() && handler(name);
 }
 
 }  // namespace rondo::shell

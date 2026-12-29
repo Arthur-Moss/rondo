@@ -16,7 +16,8 @@
 - На реальном Y1 подтверждены загрузка внешней сцены и применение изменений размера шрифта без пересборки.
 - `SceneContext` отделяет базовую отрисовку от playback; `SceneBindings` передаёт текст, флаги и числа, а `PlaybackSceneBindings` сохраняет привязки Now Playing.
 - Последний подтверждённый этап — commit `5efcbe3`: CI `Native Y1 build` #14 завершён успешно, работа SceneBindings проверена на реальном Y1.
-- Текущий этап — проверка универсального host и Scene preview на Y1; следующее развитие — универсальные UI-компоненты.
+- Этап 3 полностью проверен на Y1: Scene preview, BUNDLED/EXTERNAL, внешняя сцена, изменение палитры, fallback, Menu и Now Playing работают.
+- Текущий этап — интерактивный `button` с hit area, action и визуальными состояниями; затем развитие универсальных UI-компонентов.
 - Локальная ветка и `origin/feature/now-playing-redesign` синхронизированы на `5efcbe3`; `ahead 0, behind 0`.
 - Перед Git-операциями проверить `git status` и `git log --graph --all`; не делать reset, rebase, merge или force-push без отдельного согласования.
 - `webbridge-scene-after-commit.json` был нетрекаемым служебным файлом; не включать его в коммиты без проверки.
