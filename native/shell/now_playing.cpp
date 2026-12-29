@@ -907,7 +907,7 @@ class NowPlayingScreen : public Screen {
       e.c.shape({x + pw - e.dpf(3.5f), by, e.dpf(2), barH}, e.dpf(1), whiteA(110));
     }
   }
-  DeclarativeScene scene_;
+  DeclarativeScene scene_{"now_playing"};
   Scrubber scrub_;
   LyricsView lyrics_;
   Requests requests_;

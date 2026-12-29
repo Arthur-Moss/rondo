@@ -1,5 +1,5 @@
 // A small, versioned component scene for native shell screens. The scene owns presentation only:
-// playback, input and player state stay with the screen. See assets/themes/now_playing.json.
+// input and screen state stay with the host. See assets/themes/now_playing.json.
 #pragma once
 #include <stdint.h>
 
@@ -10,9 +10,14 @@
 
 namespace rondo::shell {
 
-struct PlaybackSceneContext {
+struct SceneContext {
   Env& e;
   float width = 0, height = 0;
+};
+
+struct PlaybackSceneContext : SceneContext {
+  explicit PlaybackSceneContext(Env& env) : SceneContext{env} {}
+
   const PlayerState* state = nullptr;
   std::string path, fromPath;
   const BookPlay* book = nullptr;
@@ -27,11 +32,11 @@ struct PlaybackSceneContext {
   bool* artMissing = nullptr;
 };
 
-// The external scene, when present, is re-read after a card edit. A malformed or unsupported scene
-// falls back to the bundled one; the last valid scene remains usable if both reads fail.
+// The external <id>.json scene, when present, is re-read after a card edit. A malformed or
+// unsupported scene falls back to the bundled one; the last valid scene remains usable if both reads fail.
 class DeclarativeScene {
  public:
-  DeclarativeScene();
+  explicit DeclarativeScene(std::string id);
   ~DeclarativeScene();
   DeclarativeScene(const DeclarativeScene&) = delete;
   DeclarativeScene& operator=(const DeclarativeScene&) = delete;
@@ -39,10 +44,13 @@ class DeclarativeScene {
   bool refresh(const std::string& assetsDir, int64_t now, bool force = false);
   bool valid() const;
   std::string source() const;
+  void draw(SceneContext& context);
   void draw(PlaybackSceneContext& context);
 
   struct Impl;
  private:
+  void draw(SceneContext& context, PlaybackSceneContext* playback);
+
   std::unique_ptr<Impl> impl_;
 };
 
