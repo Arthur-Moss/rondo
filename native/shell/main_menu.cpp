@@ -76,7 +76,7 @@ class MainMenuScreen : public Screen {
         r.chevron = true;
         if (m.id == "device") r.onSelect = [] { g_app->push(makeDevice()); };
         if (m.id == "podcasts") r.onSelect = [] { g_app->push(makeRssHome()); };
-        if (m.id == "nowPlaying") r.onSelect = [] { openNowPlaying(); };
+        if (m.id == "nowPlaying") r.onSelect = [] { openNowPlaying(true); };
         if (m.id == "settings") r.onSelect = [] { g_app->push(makeSettings()); };
         if (m.id == "music") r.onSelect = [] { g_app->push(makeMusic()); };
         if (m.id == "videos") r.onSelect = [] { g_app->push(makeVideo()); };
