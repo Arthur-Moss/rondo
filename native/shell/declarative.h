@@ -10,14 +10,41 @@
 
 namespace rondo::shell {
 
+class SceneBindings {
+ public:
+  virtual ~SceneBindings() = default;
+  virtual std::string text(const std::string&) const { return ""; }
+  virtual bool flag(const std::string&) const { return false; }
+  virtual float number(const std::string&) const { return 0; }
+};
+
 struct SceneContext {
   Env& e;
   float width = 0, height = 0;
+  const SceneBindings* bindings = nullptr;
+};
+
+struct PlaybackSceneContext;
+class PlaybackSceneBindings final : public SceneBindings {
+ public:
+  explicit PlaybackSceneBindings(const PlaybackSceneContext& context) : context_(context) {}
+
+  std::string text(const std::string& name) const override;
+  bool flag(const std::string& name) const override;
+  float number(const std::string& name) const override;
+
+ private:
+  const PlaybackSceneContext& context_;
 };
 
 struct PlaybackSceneContext : SceneContext {
-  explicit PlaybackSceneContext(Env& env) : SceneContext{env} {}
+  explicit PlaybackSceneContext(Env& env) : SceneContext{env}, playbackBindings(*this) { bindings = &playbackBindings; }
+  PlaybackSceneContext(const PlaybackSceneContext&) = delete;
+  PlaybackSceneContext& operator=(const PlaybackSceneContext&) = delete;
+  PlaybackSceneContext(PlaybackSceneContext&&) = delete;
+  PlaybackSceneContext& operator=(PlaybackSceneContext&&) = delete;
 
+  PlaybackSceneBindings playbackBindings;
   const PlayerState* state = nullptr;
   std::string path, fromPath;
   const BookPlay* book = nullptr;
@@ -30,6 +57,7 @@ struct PlaybackSceneContext : SceneContext {
   bool scrubbing = false;
   float scrubMarker = -1;
   bool* artMissing = nullptr;
+  bool previous = false;
 };
 
 // The external <id>.json scene, when present, is re-read after a card edit. A malformed or

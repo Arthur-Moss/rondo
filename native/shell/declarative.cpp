@@ -50,7 +50,6 @@ struct DeclarativeScene::Impl {
   Rect parent;
   SceneContext* context = nullptr;
   PlaybackSceneContext* playback = nullptr;
-  bool previous = false;
 
   ~Impl() { if (doc) yyjson_doc_free(doc); }
 };
@@ -85,15 +84,6 @@ class Expression {
     if (n == "parent.y") return s_.parent.y;
     if (n == "parent.w") return s_.parent.w;
     if (n == "parent.h") return s_.parent.h;
-    if (s_.playback) {
-      const PlayerState& st = *s_.playback->state;
-      if (n == "isBook" || n == "book") return s_.playback->book ? 1 : 0;
-      if (n == "isMusic" || n == "music") return s_.playback->book ? 0 : 1;
-      if (n == "speedChanged") return s_.playback->book && s_.playback->speed != 100 ? 1 : 0;
-      if (n == "hasChapters") return s_.playback->book && !s_.playback->book->skips && s_.playback->chapter >= 0 ? 1 : 0;
-      if (n == "playing") return st.playing ? 1 : 0;
-      if (n == "scrubbing") return s_.playback->scrubbing ? 1 : 0;
-    }
     auto v = s_.vars.find(n);
     if (v != s_.vars.end()) return v->second;
     size_t dot = n.rfind('.');
@@ -110,6 +100,7 @@ class Expression {
         if (part == "bottom") return r.bottom();
       }
     }
+    if (s_.context->bindings) return s_.context->bindings->number(n);
     return 0;  // a hidden component has no layout; if() can still use its zero-sized references
   }
   float primary() {
@@ -198,25 +189,7 @@ float expression(DeclarativeScene::Impl& s, yyjson_val* v, float fallback = 0) {
 }
 
 bool dataBool(DeclarativeScene::Impl& s, const std::string& name) {
-  if (!s.playback) return false;
-  const PlaybackSceneContext& c = *s.playback;
-  const PlayerState& st = *c.state;
-  if (name == "isBook" || name == "book") return c.book != nullptr;
-  if (name == "isMusic" || name == "music") return c.book == nullptr;
-  if (name == "hasChapters") return c.book && !c.book->skips && c.chapter >= 0;
-  if (name == "hasQueuePosition") return (c.book && !c.book->skips && c.chapter >= 0) || (!c.book && st.count > 1);
-  if (name == "hasSource") return !c.path.empty();
-  if (name == "speedChanged") return c.book && c.speed != 100;
-  if (name == "sleepOn") return !sleepMark().empty();
-  if (name == "playing") return st.playing;
-  if (name == "paused") return !st.playing;
-  if (name == "buffering") return st.buffering;
-  if (name == "scrubbing") return c.scrubbing;
-  if (name == "notScrubbing") return !c.scrubbing;
-  if (name == "shuffle") return st.shuffle;
-  if (name == "repeat") return st.repeat;
-  if (name == "hasTrack") return !c.path.empty();
-  return false;
+  return s.context->bindings && s.context->bindings->flag(name);
 }
 
 bool visible(DeclarativeScene::Impl& s, yyjson_val* v) {
@@ -297,9 +270,8 @@ void remember(DeclarativeScene::Impl& s, yyjson_val* node, Rect r) {
 }
 Rect pixels(Env& e, Rect r) { return {e.dpf(r.x), e.dpf(r.y), e.dpf(r.w), e.dpf(r.h)}; }
 
-SongInfo sceneSong(DeclarativeScene::Impl& s) {
-  const PlaybackSceneContext& c = *s.playback;
-  const std::string& path = s.previous ? c.fromPath : c.path;
+SongInfo sceneSong(const PlaybackSceneContext& c) {
+  const std::string& path = c.previous ? c.fromPath : c.path;
   SongInfo song = path.empty() ? SongInfo{tr("nowPlaying.nothingPlaying"), ""} : songInfo(path);
   if (c.book && !path.empty() && std::find(c.book->paths.begin(), c.book->paths.end(), path) != c.book->paths.end())
     song = {c.book->title, c.book->author};
@@ -308,61 +280,7 @@ SongInfo sceneSong(DeclarativeScene::Impl& s) {
 
 std::string textValue(DeclarativeScene::Impl& s, const std::string& bind, yyjson_val* node) {
   if (bind.empty()) return str(node, "text");
-  if (!s.playback) return "";
-  const PlaybackSceneContext& c = *s.playback;
-  const PlayerState& st = *c.state;
-  if (bind == "title" || bind == "artist" || bind == "album") {
-    SongInfo song = sceneSong(s);
-    auto parts = firstAndRest(song.subtitle);
-    if (bind == "title") return song.title;
-    if (bind == "artist") return parts.first;
-    return parts.second;
-  }
-  if (bind == "header") return tr("nowPlaying.header");
-  if (bind == "upNextHeader") return tr("nowPlaying.upNextHeader");
-  if (bind == "queuePosition") {
-    if (c.book && !c.book->skips && c.chapter >= 0)
-      return tr("book.np.chapterOf", {{"number", c.chapter + 1}, {"total", c.book->chapters.size()}});
-    if (!c.book && st.count > 1) return tr("nowPlaying.position", {{"pos", st.index + 1}, {"total", st.count}});
-    return "";
-  }
-  if (bind == "source") {
-    if (c.path.empty()) return "";
-    if (c.book)
-      return tr("book.left", {{"time", listenTime(std::max<int64_t>(0, c.book->lengthMs - bookMsOf(c.book->fileMs, {st.index, c.shownPos})), c.speed)}});
-    if (isStream(c.path)) return tr("nowPlaying.streaming", {{"codec", st.codec[0] ? st.codec : "AAC"}});
-    return tr("nowPlaying.fromLibrary", {{"format", upperExt(c.path)}});
-  }
-  if (bind == "nextTitle") {
-    std::string next = "\xe2\x80\x94";
-    if (st.nextIndex >= 0 && st.nextIndex < int(g_player.queue().size())) {
-      SongInfo n = songInfo(g_player.queue()[size_t(st.nextIndex)]);
-      std::string by = firstAndRest(n.subtitle).first;
-      next = n.title;
-      if (!by.empty()) next = next.empty() ? by : next + " \xc2\xb7 " + by;
-    }
-    return next;
-  }
-  if (bind == "chapterName") return c.book && c.chapter >= 0 ? chapterName(*c.book, c.chapter) : "";
-  if (bind == "chapterLeft") {
-    if (!c.book || c.chapter < 0) return "";
-    return tr("book.np.leftInChapter", {{"time", listenTime(std::max<int64_t>(0, c.chapterHi - c.shownPos), c.speed)}});
-  }
-  if (bind == "speed") return speedLabel(c.speed);
-  if (bind == "sleep") return sleepMark();
-  auto shown = [&](int64_t ms) { return c.book ? (ms - c.chapterLo) * 100 / std::max(1, c.speed) : ms; };
-  if (bind == "elapsed") return formatTime(int(std::max<int64_t>(0, shown(c.shownPos)) / 1000));
-  if (bind == "remaining") {
-    int64_t remain = c.book ? std::max<int64_t>(0, shown(c.chapterLo + (c.chapterHi - c.chapterLo)) / 1000 - shown(c.shownPos) / 1000)
-                            : std::max<int64_t>(0, st.durationMs / 1000 - c.shownPos / 1000);
-    return "-" + formatTime(int(remain));
-  }
-  if (bind == "state") {
-    if (c.scrubbing) return tr("nowPlaying.scrubHint");
-    if (st.buffering) return tr("nowPlaying.loading");
-    return st.playing ? tr("nowPlaying.playing") : tr("nowPlaying.paused");
-  }
-  return "";
+  return s.context->bindings ? s.context->bindings->text(bind) : "";
 }
 
 void drawText(DeclarativeScene::Impl& s, yyjson_val* node, Rect r) {
@@ -502,17 +420,17 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
     if (boolean(node, "clip", false)) e.c.pushClip({0, 0, r.w, r.h});
     Rect childParent{0, 0, logical.w, logical.h};
     std::string transition = str(node, "transition");
-    const PlaybackSceneContext* c = s.playback;
+    PlaybackSceneContext* c = s.playback;
     if (c && transition == "track" && c->changeT < 1) {
       float t = c->changeT, ease = 1.f - (1.f - t) * (1.f - t) * (1.f - t);
       float shift = e.dpf(num(node, "transitionDistance", 20));
       auto pass = [&](bool previous, float dx, float alpha) {
-        bool was = s.previous;
-        s.previous = previous;
+        bool was = c->previous;
+        c->previous = previous;
         e.c.pushOffset(dx, 0), e.c.pushAlpha(alpha);
         drawChildren(s, yyjson_obj_get(node, "children"), childParent);
         e.c.popAlpha(), e.c.popOffset();
-        s.previous = was;
+        c->previous = was;
       };
       pass(true, -c->changeDir * ease * shift, std::max(0.f, 1 - ease / 0.4f));
       pass(false, c->changeDir * (1 - ease) * shift, std::max(0.f, (ease - 0.4f) / 0.6f));
@@ -590,6 +508,88 @@ std::string stampKey(const std::string& path, const Stamp& s) {
 
 }  // namespace
 
+bool PlaybackSceneBindings::flag(const std::string& name) const {
+  const PlaybackSceneContext& c = context_;
+  if (!c.state) return false;
+  const PlayerState& st = *c.state;
+  if (name == "isBook" || name == "book") return c.book != nullptr;
+  if (name == "isMusic" || name == "music") return c.book == nullptr;
+  if (name == "hasChapters") return c.book && !c.book->skips && c.chapter >= 0;
+  if (name == "hasQueuePosition") return (c.book && !c.book->skips && c.chapter >= 0) || (!c.book && st.count > 1);
+  if (name == "hasSource") return !c.path.empty();
+  if (name == "speedChanged") return c.book && c.speed != 100;
+  if (name == "sleepOn") return !sleepMark().empty();
+  if (name == "playing") return st.playing;
+  if (name == "paused") return !st.playing;
+  if (name == "buffering") return st.buffering;
+  if (name == "scrubbing") return c.scrubbing;
+  if (name == "notScrubbing") return !c.scrubbing;
+  if (name == "shuffle") return st.shuffle;
+  if (name == "repeat") return st.repeat;
+  if (name == "hasTrack") return !c.path.empty();
+  return false;
+}
+
+float PlaybackSceneBindings::number(const std::string& name) const { return flag(name) ? 1.f : 0.f; }
+
+std::string PlaybackSceneBindings::text(const std::string& bind) const {
+  const PlaybackSceneContext& c = context_;
+  if (!c.state) return "";
+  const PlayerState& st = *c.state;
+  if (bind == "title" || bind == "artist" || bind == "album") {
+    SongInfo song = sceneSong(c);
+    auto parts = firstAndRest(song.subtitle);
+    if (bind == "title") return song.title;
+    if (bind == "artist") return parts.first;
+    return parts.second;
+  }
+  if (bind == "header") return tr("nowPlaying.header");
+  if (bind == "upNextHeader") return tr("nowPlaying.upNextHeader");
+  if (bind == "queuePosition") {
+    if (c.book && !c.book->skips && c.chapter >= 0)
+      return tr("book.np.chapterOf", {{"number", c.chapter + 1}, {"total", c.book->chapters.size()}});
+    if (!c.book && st.count > 1) return tr("nowPlaying.position", {{"pos", st.index + 1}, {"total", st.count}});
+    return "";
+  }
+  if (bind == "source") {
+    if (c.path.empty()) return "";
+    if (c.book)
+      return tr("book.left", {{"time", listenTime(std::max<int64_t>(0, c.book->lengthMs - bookMsOf(c.book->fileMs, {st.index, c.shownPos})), c.speed)}});
+    if (isStream(c.path)) return tr("nowPlaying.streaming", {{"codec", st.codec[0] ? st.codec : "AAC"}});
+    return tr("nowPlaying.fromLibrary", {{"format", upperExt(c.path)}});
+  }
+  if (bind == "nextTitle") {
+    std::string next = "\xe2\x80\x94";
+    if (st.nextIndex >= 0 && st.nextIndex < int(g_player.queue().size())) {
+      SongInfo n = songInfo(g_player.queue()[size_t(st.nextIndex)]);
+      std::string by = firstAndRest(n.subtitle).first;
+      next = n.title;
+      if (!by.empty()) next = next.empty() ? by : next + " \xc2\xb7 " + by;
+    }
+    return next;
+  }
+  if (bind == "chapterName") return c.book && c.chapter >= 0 ? chapterName(*c.book, c.chapter) : "";
+  if (bind == "chapterLeft") {
+    if (!c.book || c.chapter < 0) return "";
+    return tr("book.np.leftInChapter", {{"time", listenTime(std::max<int64_t>(0, c.chapterHi - c.shownPos), c.speed)}});
+  }
+  if (bind == "speed") return speedLabel(c.speed);
+  if (bind == "sleep") return sleepMark();
+  auto shown = [&](int64_t ms) { return c.book ? (ms - c.chapterLo) * 100 / std::max(1, c.speed) : ms; };
+  if (bind == "elapsed") return formatTime(int(std::max<int64_t>(0, shown(c.shownPos)) / 1000));
+  if (bind == "remaining") {
+    int64_t remain = c.book ? std::max<int64_t>(0, shown(c.chapterLo + (c.chapterHi - c.chapterLo)) / 1000 - shown(c.shownPos) / 1000)
+                            : std::max<int64_t>(0, st.durationMs / 1000 - c.shownPos / 1000);
+    return "-" + formatTime(int(remain));
+  }
+  if (bind == "state") {
+    if (c.scrubbing) return tr("nowPlaying.scrubHint");
+    if (st.buffering) return tr("nowPlaying.loading");
+    return st.playing ? tr("nowPlaying.playing") : tr("nowPlaying.paused");
+  }
+  return "";
+}
+
 DeclarativeScene::DeclarativeScene(std::string id) : impl_(std::make_unique<Impl>()) {
   impl_->id = std::move(id);
 }
@@ -642,7 +642,7 @@ void DeclarativeScene::draw(SceneContext& context, PlaybackSceneContext* playbac
   Impl& s = *impl_;
   s.context = &context;
   s.playback = playback;
-  s.previous = false;
+  if (playback) playback->previous = false;
   s.layouts.clear();
   float scale = context.e.p.scale;
   Rect screen{0, 0, context.width / scale, context.height / scale};
