@@ -212,7 +212,7 @@ void usbCableChanged(bool computer);
 bool usbIdle();
 std::unique_ptr<Screen> makeSearch(Scope s);
 // openNowPlaying() in 1.0.x: the Now Playing screen for what plays (nothing when nothing does)
-void openNowPlaying();
+void openNowPlaying(bool forcePlayback = false);
 // a Now Playing screen whatever plays, for drawing it once unseen at startup
 std::unique_ptr<Screen> makeNowPlayingPreview();
 // QueueScreen: Up next, with shuffle and repeat

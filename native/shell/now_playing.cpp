@@ -307,8 +307,8 @@ class NowPlayingScreen : public Screen {
  public:
   // Opening Now Playing starts on playback unless the user explicitly chose automatic lyrics.
   // Center still toggles lyrics for this visit; "Open lyrics automatically" controls every new one.
-  NowPlayingScreen() {
-    showLyrics(g_config.behavior.lyricsOnOpen);
+  explicit NowPlayingScreen(bool forcePlayback = false) {
+    showLyrics(forcePlayback ? false : g_config.behavior.lyricsOnOpen);
     // an audiobook: the chapter playing is what the bar and the scrubber cover
     scrub_.range = [](int64_t& lo, int64_t& hi) {
       PlayerState s = g_player.state();
@@ -1177,13 +1177,13 @@ class NowPlayingScreen : public Screen {
 
 std::unique_ptr<Screen> makeNowPlayingPreview() { return std::make_unique<NowPlayingScreen>(); }
 
-void openNowPlaying() {
+void openNowPlaying(bool forcePlayback) {
   // the radio is what's playing
   PlayerState s = g_player.state();
   if (s.fmOn && !s.playing) return g_app->push(makeFm());
   if (!g_player.active()) return;
   int64_t t0 = now_ns();
-  auto np = std::make_unique<NowPlayingScreen>();
+  auto np = std::make_unique<NowPlayingScreen>(forcePlayback);
   if (g_traceSlow && now_ns() - t0 > 2 * kMs) slowTrace("slow: Now Playing took %.1f ms to make\n", (now_ns() - t0) / 1e6);
   g_app->push(std::move(np));
 }
