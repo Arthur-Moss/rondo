@@ -1,0 +1,646 @@
+#include "declarative.h"
+
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <yyjson.h>
+
+#include "books.h"
+
+namespace rondo::shell {
+namespace {
+
+std::string str(yyjson_val* o, const char* key, const std::string& fallback = "") {
+  yyjson_val* v = yyjson_obj_get(o, key);
+  return yyjson_is_str(v) ? std::string(yyjson_get_str(v), yyjson_get_len(v)) : fallback;
+}
+float num(yyjson_val* o, const char* key, float fallback = 0) {
+  yyjson_val* v = yyjson_obj_get(o, key);
+  return yyjson_is_num(v) ? float(yyjson_get_num(v)) : fallback;
+}
+bool boolean(yyjson_val* o, const char* key, bool fallback = false) {
+  yyjson_val* v = yyjson_obj_get(o, key);
+  return yyjson_is_bool(v) ? yyjson_get_bool(v) : fallback;
+}
+std::string upperExt(const std::string& path) {
+  size_t dot = path.rfind('.');
+  std::string x = dot == std::string::npos ? path : path.substr(dot + 1);
+  for (char& c : x) c = char(toupper((unsigned char)c));
+  return x;
+}
+
+}  // namespace
+
+struct DeclarativeScene::Impl {
+  yyjson_doc* doc = nullptr;
+  std::string activeSource, observed;
+  int64_t lastPoll = 0;
+  std::unordered_map<std::string, std::string> palette;
+  std::unordered_map<std::string, float> vars;
+  std::unordered_map<std::string, Rect> layouts;  // logical units, in the parent's coordinates
+  Rect parent;
+  PlaybackSceneContext* context = nullptr;
+  bool previous = false;
+
+  ~Impl() { if (doc) yyjson_doc_free(doc); }
+};
+
+namespace {
+
+// Arithmetic in frames is deliberately small: references, + - * /, parentheses and min/max/if.
+// It lets a theme relate any two component ids without putting layout conditions back into C++.
+class Expression {
+ public:
+  Expression(DeclarativeScene::Impl& scene, const std::string& text, const Rect& screen)
+      : s_(scene), text_(text), p_(text_.c_str()), screen_(screen) {}
+  float eval(bool* valid) {
+    float v = sum();
+    space();
+    *valid = ok_ && *p_ == 0 && isfinite(v);
+    return *valid ? v : 0;
+  }
+
+ private:
+  void space() { while (*p_ && isspace((unsigned char)*p_)) p_++; }
+  std::string identifier() {
+    space();
+    const char* start = p_;
+    while (isalnum((unsigned char)*p_) || *p_ == '_' || *p_ == '.') p_++;
+    return std::string(start, p_ - start);
+  }
+  float variable(const std::string& n) {
+    if (n == "screen.w") return screen_.w;
+    if (n == "screen.h") return screen_.h;
+    if (n == "parent.x") return s_.parent.x;
+    if (n == "parent.y") return s_.parent.y;
+    if (n == "parent.w") return s_.parent.w;
+    if (n == "parent.h") return s_.parent.h;
+    const PlayerState& st = *s_.context->state;
+    if (n == "isBook" || n == "book") return s_.context->book ? 1 : 0;
+    if (n == "isMusic" || n == "music") return s_.context->book ? 0 : 1;
+    if (n == "speedChanged") return s_.context->book && s_.context->speed != 100 ? 1 : 0;
+    if (n == "hasChapters") return s_.context->book && !s_.context->book->skips && s_.context->chapter >= 0 ? 1 : 0;
+    if (n == "playing") return st.playing ? 1 : 0;
+    if (n == "scrubbing") return s_.context->scrubbing ? 1 : 0;
+    auto v = s_.vars.find(n);
+    if (v != s_.vars.end()) return v->second;
+    size_t dot = n.rfind('.');
+    if (dot != std::string::npos) {
+      auto it = s_.layouts.find(n.substr(0, dot));
+      if (it != s_.layouts.end()) {
+        const Rect& r = it->second;
+        std::string part = n.substr(dot + 1);
+        if (part == "x") return r.x;
+        if (part == "y") return r.y;
+        if (part == "w") return r.w;
+        if (part == "h") return r.h;
+        if (part == "right") return r.right();
+        if (part == "bottom") return r.bottom();
+      }
+    }
+    return 0;  // a hidden component has no layout; if() can still use its zero-sized references
+  }
+  float primary() {
+    space();
+    if (*p_ == '(') {
+      p_++;
+      float v = sum();
+      space();
+      if (*p_ != ')') ok_ = false;
+      else p_++;
+      return v;
+    }
+    if (isalpha((unsigned char)*p_) || *p_ == '_') {
+      std::string name = identifier();
+      space();
+      if (*p_ != '(') return variable(name);
+      p_++;
+      float a = sum(), b = 0, c = 0;
+      space();
+      if (*p_ == ',') { p_++; b = sum(); }
+      space();
+      if (*p_ == ',') { p_++; c = sum(); }
+      space();
+      if (*p_ != ')') ok_ = false;
+      else p_++;
+      if (name == "min") return std::min(a, b);
+      if (name == "max") return std::max(a, b);
+      if (name == "if") return a != 0 ? b : c;
+      ok_ = false;
+      return 0;
+    }
+    char* end = nullptr;
+    float v = strtof(p_, &end);
+    if (end == p_) {
+      ok_ = false;
+      return 0;
+    }
+    p_ = end;
+    return v;
+  }
+  float unary() {
+    space();
+    if (*p_ == '+') { p_++; return unary(); }
+    if (*p_ == '-') { p_++; return -unary(); }
+    return primary();
+  }
+  float product() {
+    float v = unary();
+    for (;;) {
+      space();
+      if (*p_ == '*') { p_++; v *= unary(); }
+      else if (*p_ == '/') {
+        p_++;
+        float d = unary();
+        if (d == 0) ok_ = false, v = 0;
+        else v /= d;
+      } else return v;
+    }
+  }
+  float sum() {
+    float v = product();
+    for (;;) {
+      space();
+      if (*p_ == '+') { p_++; v += product(); }
+      else if (*p_ == '-') { p_++; v -= product(); }
+      else return v;
+    }
+  }
+  DeclarativeScene::Impl& s_;
+  const std::string text_;
+  const char* p_;
+  const Rect& screen_;
+  bool ok_ = true;
+};
+
+float expression(DeclarativeScene::Impl& s, yyjson_val* v, float fallback = 0) {
+  if (yyjson_is_num(v)) return float(yyjson_get_num(v));
+  if (!yyjson_is_str(v)) return fallback;
+  bool ok = false;
+  const PlayerState& st = *s.context->state;
+  (void)st;
+  // screen is always the full logical canvas, not the current group's parent.
+  float scale = s.context->e.p.scale;
+  Rect screen{0, 0, s.context->width / scale, s.context->height / scale};
+  Expression ex(s, std::string(yyjson_get_str(v), yyjson_get_len(v)), screen);
+  float out = ex.eval(&ok);
+  return ok ? out : fallback;
+}
+
+bool dataBool(DeclarativeScene::Impl& s, const std::string& name) {
+  const PlaybackSceneContext& c = *s.context;
+  const PlayerState& st = *c.state;
+  if (name == "isBook" || name == "book") return c.book != nullptr;
+  if (name == "isMusic" || name == "music") return c.book == nullptr;
+  if (name == "hasChapters") return c.book && !c.book->skips && c.chapter >= 0;
+  if (name == "hasQueuePosition") return (c.book && !c.book->skips && c.chapter >= 0) || (!c.book && st.count > 1);
+  if (name == "hasSource") return !c.path.empty();
+  if (name == "speedChanged") return c.book && c.speed != 100;
+  if (name == "sleepOn") return !sleepMark().empty();
+  if (name == "playing") return st.playing;
+  if (name == "paused") return !st.playing;
+  if (name == "buffering") return st.buffering;
+  if (name == "scrubbing") return c.scrubbing;
+  if (name == "notScrubbing") return !c.scrubbing;
+  if (name == "shuffle") return st.shuffle;
+  if (name == "repeat") return st.repeat;
+  if (name == "hasTrack") return !c.path.empty();
+  return false;
+}
+
+bool visible(DeclarativeScene::Impl& s, yyjson_val* v) {
+  if (!v) return true;
+  if (yyjson_is_bool(v)) return yyjson_get_bool(v);
+  if (yyjson_is_num(v)) return yyjson_get_num(v) != 0;
+  if (yyjson_is_str(v)) return dataBool(s, yyjson_get_str(v));
+  if (!yyjson_is_obj(v)) return true;
+  if (yyjson_val* b = yyjson_obj_get(v, "bind")) return yyjson_is_str(b) && dataBool(s, yyjson_get_str(b));
+  if (yyjson_val* n = yyjson_obj_get(v, "not")) return !visible(s, n);
+  if (yyjson_val* all = yyjson_obj_get(v, "all")) {
+    size_t i, n;
+    yyjson_val* item;
+    yyjson_arr_foreach(all, i, n, item) if (!visible(s, item)) return false;
+    return true;
+  }
+  if (yyjson_val* any = yyjson_obj_get(v, "any")) {
+    size_t i, n;
+    yyjson_val* item;
+    yyjson_arr_foreach(any, i, n, item) if (visible(s, item)) return true;
+    return false;
+  }
+  return true;
+}
+
+Color parseHex(const std::string& text, Color fallback) {
+  if (text.empty() || (text.size() != 7 && text.size() != 9) || text[0] != '#') return fallback;
+  char* end = nullptr;
+  unsigned long v = strtoul(text.c_str() + 1, &end, 16);
+  if (!end || *end) return fallback;
+  return text.size() == 7 ? rgb(uint32_t(v)) : uint32_t(v);
+}
+
+Color colorBinding(DeclarativeScene::Impl& s, const std::string& name, Color fallback) {
+  auto it = s.palette.find(name);
+  if (it != s.palette.end()) return parseHex(it->second, fallback);
+  return parseHex(name, fallback);
+}
+
+Color colorOf(DeclarativeScene::Impl& s, yyjson_val* v, Color fallback = 0xffffffff) {
+  if (yyjson_is_str(v)) return colorBinding(s, yyjson_get_str(v), fallback);
+  if (!yyjson_is_obj(v)) return fallback;
+  Color c = fallback;
+  if (yyjson_val* base = yyjson_obj_get(v, "color")) c = colorOf(s, base, fallback);
+  float artMix = num(v, "artworkMix", 0);
+  if (artMix > 0 && !s.context->path.empty()) {
+    Color art = c;
+    if (artColor(s.context->e, artOf(s.context->path, 300), s.context->e.dp(98), &art))
+      c = mix(c, art, std::min(1.f, artMix));
+  }
+  yyjson_val* a = yyjson_obj_get(v, "alpha");
+  if (yyjson_is_num(a)) c = withAlpha(c, float(yyjson_get_num(a)));
+  return c;
+}
+
+Rect layout(DeclarativeScene::Impl& s, yyjson_val* node) {
+  yyjson_val* f = yyjson_obj_get(node, "frame");
+  Rect r;
+  if (!yyjson_is_obj(f)) return r;
+  auto save = [&] {
+    std::string id = str(node, "id");
+    if (!id.empty()) s.layouts[id] = r;
+  };
+  r.w = std::max(0.f, expression(s, yyjson_obj_get(f, "w"), 0));
+  save();
+  r.h = std::max(0.f, expression(s, yyjson_obj_get(f, "h"), 0));
+  save();  // self references: x may use this component's w, bottom may use its h
+  if (yyjson_obj_get(f, "x")) r.x = expression(s, yyjson_obj_get(f, "x"), 0);
+  else if (yyjson_obj_get(f, "right")) r.x = expression(s, yyjson_obj_get(f, "right"), 0) - r.w;
+  if (yyjson_obj_get(f, "y")) r.y = expression(s, yyjson_obj_get(f, "y"), 0);
+  else if (yyjson_obj_get(f, "bottom")) r.y = expression(s, yyjson_obj_get(f, "bottom"), 0) - r.h;
+  save();
+  return r;
+}
+void remember(DeclarativeScene::Impl& s, yyjson_val* node, Rect r) {
+  std::string id = str(node, "id");
+  if (!id.empty()) s.layouts[id] = r;
+}
+Rect pixels(Env& e, Rect r) { return {e.dpf(r.x), e.dpf(r.y), e.dpf(r.w), e.dpf(r.h)}; }
+
+SongInfo sceneSong(DeclarativeScene::Impl& s) {
+  const PlaybackSceneContext& c = *s.context;
+  const std::string& path = s.previous ? c.fromPath : c.path;
+  SongInfo song = path.empty() ? SongInfo{tr("nowPlaying.nothingPlaying"), ""} : songInfo(path);
+  if (c.book && !path.empty() && std::find(c.book->paths.begin(), c.book->paths.end(), path) != c.book->paths.end())
+    song = {c.book->title, c.book->author};
+  return song;
+}
+
+std::string textValue(DeclarativeScene::Impl& s, const std::string& bind, yyjson_val* node) {
+  const PlaybackSceneContext& c = *s.context;
+  const PlayerState& st = *c.state;
+  if (bind.empty()) return str(node, "text");
+  if (bind == "title" || bind == "artist" || bind == "album") {
+    SongInfo song = sceneSong(s);
+    auto parts = firstAndRest(song.subtitle);
+    if (bind == "title") return song.title;
+    if (bind == "artist") return parts.first;
+    return parts.second;
+  }
+  if (bind == "header") return tr("nowPlaying.header");
+  if (bind == "upNextHeader") return tr("nowPlaying.upNextHeader");
+  if (bind == "queuePosition") {
+    if (c.book && !c.book->skips && c.chapter >= 0)
+      return tr("book.np.chapterOf", {{"number", c.chapter + 1}, {"total", c.book->chapters.size()}});
+    if (!c.book && st.count > 1) return tr("nowPlaying.position", {{"pos", st.index + 1}, {"total", st.count}});
+    return "";
+  }
+  if (bind == "source") {
+    if (c.path.empty()) return "";
+    if (c.book)
+      return tr("book.left", {{"time", listenTime(std::max<int64_t>(0, c.book->lengthMs - bookMsOf(c.book->fileMs, {st.index, c.shownPos})), c.speed)}});
+    if (isStream(c.path)) return tr("nowPlaying.streaming", {{"codec", st.codec[0] ? st.codec : "AAC"}});
+    return tr("nowPlaying.fromLibrary", {{"format", upperExt(c.path)}});
+  }
+  if (bind == "nextTitle") {
+    std::string next = "\xe2\x80\x94";
+    if (st.nextIndex >= 0 && st.nextIndex < int(g_player.queue().size())) {
+      SongInfo n = songInfo(g_player.queue()[size_t(st.nextIndex)]);
+      std::string by = firstAndRest(n.subtitle).first;
+      next = n.title;
+      if (!by.empty()) next = next.empty() ? by : next + " \xc2\xb7 " + by;
+    }
+    return next;
+  }
+  if (bind == "chapterName") return c.book && c.chapter >= 0 ? chapterName(*c.book, c.chapter) : "";
+  if (bind == "chapterLeft") {
+    if (!c.book || c.chapter < 0) return "";
+    return tr("book.np.leftInChapter", {{"time", listenTime(std::max<int64_t>(0, c.chapterHi - c.shownPos), c.speed)}});
+  }
+  if (bind == "speed") return speedLabel(c.speed);
+  if (bind == "sleep") return sleepMark();
+  auto shown = [&](int64_t ms) { return c.book ? (ms - c.chapterLo) * 100 / std::max(1, c.speed) : ms; };
+  if (bind == "elapsed") return formatTime(int(std::max<int64_t>(0, shown(c.shownPos)) / 1000));
+  if (bind == "remaining") {
+    int64_t remain = c.book ? std::max<int64_t>(0, shown(c.chapterLo + (c.chapterHi - c.chapterLo)) / 1000 - shown(c.shownPos) / 1000)
+                            : std::max<int64_t>(0, st.durationMs / 1000 - c.shownPos / 1000);
+    return "-" + formatTime(int(remain));
+  }
+  if (bind == "state") {
+    if (c.scrubbing) return tr("nowPlaying.scrubHint");
+    if (st.buffering) return tr("nowPlaying.loading");
+    return st.playing ? tr("nowPlaying.playing") : tr("nowPlaying.paused");
+  }
+  return "";
+}
+
+void drawText(DeclarativeScene::Impl& s, yyjson_val* node, Rect r) {
+  Env& e = s.context->e;
+  float scale = e.p.scale;
+  std::string value = textValue(s, str(node, "bind"), node);
+  float fontSize = num(node, "fontSize", 12);
+  bool bold = boolean(node, "bold", false);
+  int maxLines = std::max(1, int(num(node, "maxLines", 1)));
+  float padX = num(node, "paddingX", 0), padY = num(node, "paddingY", 0);
+  std::vector<Label> lines;
+  float available = std::max(0.f, e.dpf(r.w - 2 * padX));
+  if (maxLines > 1) lines = wrap(e, value, fontSize, bold, available, maxLines);
+  else lines.push_back(label(e, value, fontSize, bold, available));
+  float contentW = 0, contentH = 0;
+  for (const Label& l : lines) contentW = std::max(contentW, float(l.w)), contentH += l.h;
+  yyjson_val* f = yyjson_obj_get(node, "frame");
+  std::string align = str(node, "align", "left"), valign = str(node, "valign", "top");
+  if (boolean(node, "autoWidth", false) && r.w > 0) {
+    float oldX = r.x, oldW = r.w;
+    r.w = std::min(oldW, contentW / scale + 2 * padX);
+    if (align == "center") r.x = oldX + (oldW - r.w) / 2;
+    else if (align == "right") r.x = oldX + oldW - r.w;
+  }
+  bool autoHeight = !yyjson_obj_get(f, "h");
+  if (autoHeight) r.h = contentH / scale + 2 * padY;
+  if (yyjson_obj_get(f, "bottom")) r.y = expression(s, yyjson_obj_get(f, "bottom"), r.bottom()) - r.h;
+  remember(s, node, r);
+  Rect pr = pixels(e, r);
+  Color ink = colorOf(s, yyjson_obj_get(node, "color"));
+  if (yyjson_val* bg = yyjson_obj_get(node, "background"))
+    e.c.shape(pr, e.dpf(num(node, "radius", 0)), colorOf(s, bg, 0));
+  float textY = pr.y + e.dpf(padY);
+  if (!autoHeight) {
+    float inner = pr.h - 2 * e.dpf(padY);
+    if (valign == "center") textY += (inner - contentH) / 2;
+    else if (valign == "bottom") textY += inner - contentH;
+  }
+  for (const Label& l : lines) {
+    float x = pr.x + e.dpf(padX);
+    float inner = pr.w - 2 * e.dpf(padX);
+    if (align == "center") x += (inner - l.w) / 2;
+    else if (align == "right") x += inner - l.w;
+    drawLabel(e, l, x, textY, ink);
+    textY += l.h;
+  }
+}
+
+Icon iconNamed(const std::string& name) {
+  if (name == "Play") return Icon::Play;
+  if (name == "Pause") return Icon::Pause;
+  if (name == "Note") return Icon::Note;
+  if (name == "Book") return Icon::Book;
+  if (name == "Shuffle") return Icon::Shuffle;
+  if (name == "Repeat") return Icon::Repeat;
+  if (name == "Moon") return Icon::Moon;
+  if (name == "Wifi") return Icon::Wifi;
+  if (name == "Volume") return Icon::Volume;
+  if (name == "Queue") return Icon::Queue;
+  return Icon::Note;
+}
+
+void drawChildren(DeclarativeScene::Impl& s, yyjson_val* children, Rect parent);
+
+void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
+  (void)screen;
+  if (!visible(s, yyjson_obj_get(node, "visible"))) return;
+  Env& e = s.context->e;
+  int oldLayer = e.c.currentLayer();
+  if (yyjson_obj_get(node, "layer")) e.c.layer(int(num(node, "layer", oldLayer)));
+  yyjson_val* opacity = yyjson_obj_get(node, "opacity");
+  if (yyjson_is_num(opacity)) e.c.pushAlpha(float(yyjson_get_num(opacity)));
+  std::string type = str(node, "type");
+  Rect logical = layout(s, node), r = pixels(e, logical);
+  if (type == "rect") {
+    Color top = colorOf(s, yyjson_obj_get(node, "color"), 0);
+    yyjson_val* bottom = yyjson_obj_get(node, "bottomColor");
+    if (bottom) e.c.shape(r, e.dpf(num(node, "radius", 0)), top, colorOf(s, bottom, top));
+    else e.c.shape(r, e.dpf(num(node, "radius", 0)), top);
+  } else if (type == "gradient") {
+    e.c.fillGradient(r, colorOf(s, yyjson_obj_get(node, "top"), 0), colorOf(s, yyjson_obj_get(node, "bottom"), 0));
+  } else if (type == "text") {
+    drawText(s, node, logical);
+  } else if (type == "statusIcons") {
+    float right = r.right();
+    e.c.pushOffset(0, r.y);
+    float left = statusIcons(e, right, r.h, colorOf(s, yyjson_obj_get(node, "color")), boolean(node, "showWifi", true));
+    e.c.popOffset();
+    logical.w = std::max(0.f, (right - left) / e.p.scale);
+    logical.x = left / e.p.scale;
+    remember(s, node, logical);
+  } else if (type == "icon") {
+    std::string bind = str(node, "bind"), name = str(node, "icon", "Note");
+    const PlayerState& st = *s.context->state;
+    if (bind == "playback") name = st.playing ? "Play" : "Pause";
+    else if (bind == "artworkPlaceholder") name = s.context->book ? "Book" : "Note";
+    else if (!bind.empty()) name = bind;
+    Color ink = colorOf(s, yyjson_obj_get(node, "color"));
+    std::string active = str(node, "activeBind");
+    if (!active.empty() && dataBool(s, active)) ink = colorOf(s, yyjson_obj_get(node, "activeColor"), ink);
+    e.icons.draw(e.c, iconNamed(name), r, ink);
+  } else if (type == "artwork") {
+    const PlaybackSceneContext& c = *s.context;
+    float radius = e.dpf(num(node, "radius", 0));
+    float t = c.changeT;
+    float ease = t < 1 ? 1.f - (1.f - t) * (1.f - t) * (1.f - t) : 1.f;
+    int size = std::max(1, int(r.w));
+    e.c.pushClip(r);
+    if (t < 1 && !c.fromPath.empty()) {
+      float a = 0;
+      if (const Texture* tx = e.covers.get(artOf(c.fromPath, 400), size, size, 0, e.now, &a, 3 * 1000 * kMs))
+        e.c.image(*tx, {r.x - c.changeDir * ease * r.w, r.y, r.w, r.h}, {0, 0, 1, 1}, radius,
+                  withAlpha(0xffffffff, a * (1 - ease * 0.6f)));
+    }
+    if (!c.path.empty()) {
+      float a = 0;
+      if (const Texture* tx = e.covers.get(artOf(c.path, 400), size, size, 0, e.now, &a, 3 * 1000 * kMs)) {
+        float dx = t < 1 ? c.changeDir * (1 - ease) * r.w : 0;
+        e.c.image(*tx, {r.x + dx, r.y, r.w, r.h}, {0, 0, 1, 1}, radius, withAlpha(0xffffffff, a));
+        if (c.artMissing) *c.artMissing = false;
+      } else if (c.artMissing) *c.artMissing = isStream(c.path);
+    } else if (c.artMissing) *c.artMissing = false;
+    e.c.popClip();
+  } else if (type == "progress") {
+    const PlaybackSceneContext& c = *s.context;
+    const PlayerState& st = *c.state;
+    int64_t lo = c.book ? c.chapterLo : 0;
+    int64_t len = c.book ? c.chapterHi - c.chapterLo : st.durationMs;
+    float fraction = len > 0 ? float(st.positionMs - lo) / float(len) : 0;
+    progressBar(e, r, colorOf(s, yyjson_obj_get(node, "trackColor"), 0x2dffffff),
+                colorOf(s, yyjson_obj_get(node, "playedColor")), fraction, int(num(node, "thumb", 0)),
+                int(num(node, "bar", 2)), c.scrubMarker);
+  } else if (type == "group") {
+    e.c.pushOffset(r.x, r.y);
+    if (boolean(node, "clip", false)) e.c.pushClip({0, 0, r.w, r.h});
+    Rect childParent{0, 0, logical.w, logical.h};
+    std::string transition = str(node, "transition");
+    const PlaybackSceneContext& c = *s.context;
+    if (transition == "track" && c.changeT < 1) {
+      float t = c.changeT, ease = 1.f - (1.f - t) * (1.f - t) * (1.f - t);
+      float shift = e.dpf(num(node, "transitionDistance", 20));
+      auto pass = [&](bool previous, float dx, float alpha) {
+        bool was = s.previous;
+        s.previous = previous;
+        e.c.pushOffset(dx, 0), e.c.pushAlpha(alpha);
+        drawChildren(s, yyjson_obj_get(node, "children"), childParent);
+        e.c.popAlpha(), e.c.popOffset();
+        s.previous = was;
+      };
+      pass(true, -c.changeDir * ease * shift, std::max(0.f, 1 - ease / 0.4f));
+      pass(false, c.changeDir * (1 - ease) * shift, std::max(0.f, (ease - 0.4f) / 0.6f));
+    } else {
+      if (transition == "chapter" && c.chapterT < 1) {
+        float t = c.chapterT, ease = 1.f - (1.f - t) * (1.f - t);
+        e.c.pushOffset(c.chapterDir * (1 - ease) * e.dpf(num(node, "transitionDistance", 16)), 0);
+        e.c.pushAlpha(std::max(0.f, (ease - 0.3f) / 0.7f));
+      }
+      drawChildren(s, yyjson_obj_get(node, "children"), childParent);
+      if (transition == "chapter" && c.chapterT < 1) e.c.popAlpha(), e.c.popOffset();
+    }
+    if (boolean(node, "clip", false)) e.c.popClip();
+    e.c.popOffset();
+  }
+  if (yyjson_is_num(opacity)) e.c.popAlpha();
+  e.c.layer(oldLayer);
+}
+
+void drawChildren(DeclarativeScene::Impl& s, yyjson_val* children, Rect parent) {
+  Rect old = s.parent;
+  s.parent = parent;
+  size_t i, n;
+  yyjson_val* node;
+  yyjson_arr_foreach(children, i, n, node) drawNode(s, node, parent);
+  s.parent = old;
+}
+
+bool validateNodes(yyjson_val* nodes, int depth, int* count) {
+  if (!yyjson_is_arr(nodes) || depth > 16) return false;
+  size_t i, n;
+  yyjson_val* node;
+  yyjson_arr_foreach(nodes, i, n, node) {
+    if (++*count > 256 || !yyjson_is_obj(node)) return false;
+    std::string type = str(node, "type");
+    static const char* const types[] = {"rect", "gradient", "text", "statusIcons", "icon", "artwork", "progress", "group"};
+    bool known = false;
+    for (const char* t : types) known |= type == t;
+    if (!known) return false;
+    if (yyjson_val* f = yyjson_obj_get(node, "frame")) if (!yyjson_is_obj(f)) return false;
+    if (type == "group" && !validateNodes(yyjson_obj_get(node, "children"), depth + 1, count)) return false;
+  }
+  return true;
+}
+
+yyjson_doc* readScene(const std::string& path) {
+  yyjson_doc* doc = yyjson_read_file(path.c_str(), 0, nullptr, nullptr);
+  yyjson_val* root = doc ? yyjson_doc_get_root(doc) : nullptr;
+  int count = 0;
+  bool ok = yyjson_is_obj(root) && yyjson_is_num(yyjson_obj_get(root, "version")) &&
+            yyjson_get_num(yyjson_obj_get(root, "version")) == 1 &&
+            validateNodes(yyjson_obj_get(root, "components"), 0, &count) && count > 0;
+  if (!ok) {
+    if (doc) yyjson_doc_free(doc);
+    return nullptr;
+  }
+  return doc;
+}
+
+struct Stamp {
+  bool exists = false;
+  int64_t sec = 0, nsec = 0, size = 0;
+};
+Stamp stampOf(const std::string& path) {
+  struct stat st {};
+  Stamp out;
+  if (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
+    out.exists = true, out.sec = st.st_mtime, out.nsec = st.st_mtim.tv_nsec, out.size = st.st_size;
+  }
+  return out;
+}
+std::string stampKey(const std::string& path, const Stamp& s) {
+  return path + "|" + std::to_string(s.sec) + "|" + std::to_string(s.nsec) + "|" + std::to_string(s.size);
+}
+
+}  // namespace
+
+DeclarativeScene::DeclarativeScene() : impl_(std::make_unique<Impl>()) {}
+DeclarativeScene::~DeclarativeScene() = default;
+bool DeclarativeScene::valid() const { return impl_->doc != nullptr; }
+std::string DeclarativeScene::source() const { return impl_->activeSource; }
+
+bool DeclarativeScene::refresh(const std::string& assetsDir, int64_t now, bool force) {
+  Impl& s = *impl_;
+  if (!force && now - s.lastPoll < 500 * kMs) return false;
+  s.lastPoll = now;
+  const std::string bundled = assetsDir + "/themes/now_playing.json";
+  std::string candidate = bundled;
+  for (const char* root : {"/storage/sdcard0", "/storage/sdcard1"}) {
+    std::string path = std::string(root) + "/Rondo/themes/now_playing.json";
+    if (stampOf(path).exists) { candidate = path; break; }
+  }
+  Stamp stamp = stampOf(candidate);
+  std::string key = stampKey(candidate, stamp);
+  if (!force && key == s.observed && s.doc) return false;
+  s.observed = key;
+  yyjson_doc* next = stamp.exists ? readScene(candidate) : nullptr;
+  std::string source = candidate;
+  if (!next && candidate != bundled) {
+    fprintf(stderr, "rondo: invalid scene %s; using the bundled scene\n", candidate.c_str());
+    next = readScene(bundled), source = bundled;
+  }
+  if (!next) {
+    fprintf(stderr, "rondo: no valid Now Playing scene at %s\n", source.c_str());
+    return false;
+  }
+  if (s.doc) yyjson_doc_free(s.doc);
+  s.doc = next, s.activeSource = source;
+  s.palette.clear(), s.vars.clear();
+  yyjson_val* root = yyjson_doc_get_root(s.doc);
+  size_t i, n;
+  yyjson_val *k, *v;
+  yyjson_obj_foreach(yyjson_obj_get(root, "palette"), i, n, k, v)
+      if (yyjson_is_str(v)) s.palette[yyjson_get_str(k)] = yyjson_get_str(v);
+  yyjson_obj_foreach(yyjson_obj_get(root, "vars"), i, n, k, v)
+      if (yyjson_is_num(v)) s.vars[yyjson_get_str(k)] = float(yyjson_get_num(v));
+  return true;
+}
+
+void DeclarativeScene::draw(PlaybackSceneContext& context) {
+  if (!impl_->doc || !context.state) return;
+  Impl& s = *impl_;
+  s.context = &context;
+  s.previous = false;
+  s.layouts.clear();
+  float scale = context.e.p.scale;
+  Rect screen{0, 0, context.width / scale, context.height / scale};
+  s.parent = screen;
+  yyjson_val* root = yyjson_doc_get_root(s.doc);
+  size_t i, n;
+  yyjson_val* node;
+  yyjson_arr_foreach(yyjson_obj_get(root, "components"), i, n, node) drawNode(s, node, screen);
+  context.e.c.layer(0);
+  s.context = nullptr;
+}
+
+}  // namespace rondo::shell

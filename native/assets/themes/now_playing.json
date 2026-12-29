@@ -1,0 +1,388 @@
+{
+  "version": 1,
+  "id": "now_playing",
+  "vars": {
+    "margin": 12,
+    "headerH": 26,
+    "deckH": 50
+  },
+  "palette": {
+    "stage": "#252a33",
+    "stageBottom": "#0d1015",
+    "ink": "#f5f2ea",
+    "muted": "#a7adb8",
+    "accent": "#f2b84b",
+    "dark": "#11151b",
+    "white": "#ffffff",
+    "whiteA225": "#e1ffffff",
+    "whiteA210": "#d2ffffff",
+    "whiteA185": "#b9ffffff",
+    "whiteA175": "#afffffff",
+    "whiteA150": "#96ffffff",
+    "whiteA145": "#91ffffff",
+    "whiteA105": "#69ffffff",
+    "whiteA80": "#50ffffff",
+    "whiteA45": "#2dffffff"
+  },
+  "components": [
+    {
+      "id": "stage",
+      "type": "gradient",
+      "layer": 0,
+      "frame": { "x": 0, "y": 0, "w": "screen.w", "h": "screen.h" },
+      "top": { "color": "stage", "artworkMix": 0.24 },
+      "bottom": "stageBottom"
+    },
+    {
+      "id": "accentLine",
+      "type": "rect",
+      "layer": 0,
+      "frame": { "x": 0, "y": 0, "w": 2, "h": "screen.h" },
+      "color": "accent"
+    },
+    {
+      "id": "deck",
+      "type": "rect",
+      "layer": 1,
+      "frame": { "x": 0, "y": "screen.h-deckH", "w": "screen.w", "h": "deckH" },
+      "color": "#f214171d"
+    },
+    {
+      "id": "deckLine",
+      "type": "rect",
+      "layer": 1,
+      "frame": { "x": 0, "y": "deck.y", "w": "screen.w", "h": 1 },
+      "color": "#30ffffff"
+    },
+    {
+      "id": "headerLine",
+      "type": "rect",
+      "layer": 1,
+      "frame": { "x": "margin", "y": "headerH-1", "w": "screen.w-2*margin", "h": 1 },
+      "color": "#24ffffff"
+    },
+    {
+      "id": "artwork",
+      "type": "artwork",
+      "layer": 4,
+      "frame": {
+        "x": "screen.w-margin-artwork.w",
+        "y": "headerH+7",
+        "w": "min(132,max(72,screen.h-headerH-deckH-20))",
+        "h": "artwork.w"
+      }
+    },
+    {
+      "id": "artMat",
+      "type": "rect",
+      "layer": 1,
+      "frame": { "x": "artwork.x+4", "y": "artwork.y+5", "w": "artwork.w", "h": "artwork.h" },
+      "radius": 10,
+      "color": { "color": "accent", "alpha": 0.42 }
+    },
+    {
+      "id": "artBorder",
+      "type": "rect",
+      "layer": 3,
+      "frame": { "x": "artwork.x", "y": "artwork.y", "w": "artwork.w", "h": "artwork.h" },
+      "radius": 10,
+      "color": "#24ffffff"
+    },
+    {
+      "id": "artPlaceholder",
+      "type": "icon",
+      "layer": 3,
+      "bind": "artworkPlaceholder",
+      "frame": {
+        "x": "artwork.x+(artwork.w-42)/2",
+        "y": "artwork.y+(artwork.h-42)/2",
+        "w": 42,
+        "h": 42
+      },
+      "color": "whiteA105"
+    },
+    {
+      "id": "artBadge",
+      "type": "rect",
+      "layer": 5,
+      "frame": { "x": "artwork.right-21", "y": "artwork.bottom-21", "w": 24, "h": 24 },
+      "radius": 12,
+      "color": "dark"
+    },
+    {
+      "id": "artBadgeIcon",
+      "type": "icon",
+      "layer": 6,
+      "bind": "playback",
+      "frame": { "x": "artBadge.x+7", "y": "artBadge.y+7", "w": 10, "h": 10 },
+      "color": "accent"
+    },
+    {
+      "id": "header",
+      "type": "text",
+      "layer": 4,
+      "bind": "header",
+      "frame": { "x": "margin", "y": 0, "w": 100, "h": "headerH" },
+      "fontSize": 10,
+      "bold": true,
+      "autoWidth": true,
+      "valign": "center",
+      "color": "accent"
+    },
+    {
+      "id": "status",
+      "type": "statusIcons",
+      "layer": 4,
+      "frame": { "x": 0, "y": 0, "w": "screen.w-margin", "h": "headerH" },
+      "showWifi": true,
+      "color": "whiteA185"
+    },
+    {
+      "id": "queuePosition",
+      "type": "text",
+      "layer": 4,
+      "bind": "queuePosition",
+      "visible": "hasQueuePosition",
+      "frame": {
+        "x": "margin+header.w+8",
+        "y": 0,
+        "w": "max(0,status.x-header.w-margin-12)",
+        "h": "headerH"
+      },
+      "fontSize": 10,
+      "valign": "center",
+      "color": "whiteA145"
+    },
+    {
+      "id": "source",
+      "type": "text",
+      "layer": 4,
+      "bind": "source",
+      "visible": "hasSource",
+      "frame": { "x": "margin", "y": "headerH+8", "w": "artwork.x-36", "h": 16 },
+      "fontSize": 9,
+      "bold": true,
+      "autoWidth": true,
+      "valign": "center",
+      "paddingX": 6,
+      "radius": 8,
+      "color": "whiteA175",
+      "background": "#18ffffff"
+    },
+    {
+      "id": "songText",
+      "type": "group",
+      "layer": 4,
+      "transition": "track",
+      "transitionDistance": 20,
+      "clip": true,
+      "frame": {
+        "x": "margin",
+        "y": "headerH+31",
+        "w": "artwork.x-24",
+        "h": "deck.y-headerH-61"
+      },
+      "children": [
+        {
+          "id": "title",
+          "type": "text",
+          "bind": "title",
+          "frame": { "x": 0, "y": 0, "w": "parent.w" },
+          "fontSize": 20,
+          "bold": true,
+          "maxLines": 2,
+          "color": "ink"
+        },
+        {
+          "id": "artist",
+          "type": "text",
+          "bind": "artist",
+          "frame": { "x": 0, "y": "title.bottom+5", "w": "parent.w" },
+          "fontSize": 13,
+          "color": "whiteA225"
+        },
+        {
+          "id": "album",
+          "type": "text",
+          "bind": "album",
+          "frame": { "x": 0, "y": "artist.bottom+3", "w": "parent.w" },
+          "fontSize": 11,
+          "color": "muted"
+        }
+      ]
+    },
+    {
+      "id": "shuffle",
+      "type": "icon",
+      "layer": 5,
+      "icon": "Shuffle",
+      "visible": "music",
+      "activeBind": "shuffle",
+      "frame": { "x": "artwork.x", "y": "artwork.bottom+7", "w": 15, "h": 13 },
+      "color": "whiteA80",
+      "activeColor": "accent"
+    },
+    {
+      "id": "repeat",
+      "type": "icon",
+      "layer": 5,
+      "icon": "Repeat",
+      "visible": "music",
+      "activeBind": "repeat",
+      "frame": { "x": "shuffle.right+12", "y": "artwork.bottom+7", "w": 15, "h": 13 },
+      "color": "whiteA80",
+      "activeColor": "accent"
+    },
+    {
+      "id": "speed",
+      "type": "text",
+      "layer": 5,
+      "bind": "speed",
+      "visible": { "all": ["book", "speedChanged"] },
+      "frame": { "x": "artwork.x", "y": "artwork.bottom+7", "w": "artwork.w", "h": 15 },
+      "fontSize": 9,
+      "bold": true,
+      "autoWidth": true,
+      "valign": "center",
+      "paddingX": 4,
+      "radius": 4,
+      "color": "dark",
+      "background": "accent"
+    },
+    {
+      "id": "sleepIcon",
+      "type": "icon",
+      "layer": 5,
+      "icon": "Moon",
+      "visible": "sleepOn",
+      "frame": {
+        "x": "artwork.x+if(isBook,if(speedChanged,speed.w+8,0),50)",
+        "y": "artwork.bottom+8",
+        "w": 11,
+        "h": 11
+      },
+      "color": "whiteA150"
+    },
+    {
+      "id": "sleepText",
+      "type": "text",
+      "layer": 5,
+      "bind": "sleep",
+      "visible": "sleepOn",
+      "frame": {
+        "x": "sleepIcon.right+3",
+        "y": "artwork.bottom+7",
+        "w": "max(0,artwork.right-sleepIcon.right-3)",
+        "h": 13
+      },
+      "fontSize": 10,
+      "valign": "center",
+      "color": "whiteA150"
+    },
+    {
+      "id": "nextTitle",
+      "type": "text",
+      "layer": 4,
+      "bind": "nextTitle",
+      "visible": "music",
+      "frame": { "x": "margin", "bottom": "deck.y-8", "w": "artwork.x-24" },
+      "fontSize": 11,
+      "color": "whiteA210"
+    },
+    {
+      "id": "upNext",
+      "type": "text",
+      "layer": 4,
+      "bind": "upNextHeader",
+      "visible": "music",
+      "frame": { "x": "margin", "bottom": "nextTitle.y-2", "w": "artwork.x-24" },
+      "fontSize": 9,
+      "bold": true,
+      "color": "accent"
+    },
+    {
+      "id": "chapterGroup",
+      "type": "group",
+      "layer": 4,
+      "visible": "hasChapters",
+      "transition": "chapter",
+      "transitionDistance": 16,
+      "frame": { "x": 0, "y": 0, "w": "screen.w", "h": "screen.h" },
+      "children": [
+        {
+          "id": "chapterName",
+          "type": "text",
+          "bind": "chapterName",
+          "frame": { "x": "margin", "bottom": "deck.y-8", "w": "artwork.x-24" },
+          "fontSize": 11,
+          "color": "whiteA225"
+        },
+        {
+          "id": "chapterLeft",
+          "type": "text",
+          "bind": "chapterLeft",
+          "frame": { "x": "margin", "bottom": "chapterName.y-2", "w": "artwork.x-24" },
+          "fontSize": 9,
+          "bold": true,
+          "color": "accent"
+        }
+      ]
+    },
+    {
+      "id": "progress",
+      "type": "progress",
+      "layer": 4,
+      "frame": { "x": "margin", "y": "deck.y+5", "w": "screen.w-2*margin", "h": 10 },
+      "trackColor": "whiteA45",
+      "playedColor": "accent",
+      "thumb": 7,
+      "bar": 2
+    },
+    {
+      "id": "elapsed",
+      "type": "text",
+      "layer": 5,
+      "bind": "elapsed",
+      "frame": { "x": "margin", "y": "deck.y+27", "w": 80, "h": 14 },
+      "fontSize": 10,
+      "bold": true,
+      "autoWidth": true,
+      "valign": "center",
+      "color": "whiteA210"
+    },
+    {
+      "id": "remaining",
+      "type": "text",
+      "layer": 5,
+      "bind": "remaining",
+      "frame": { "x": "screen.w-margin-80", "y": "deck.y+27", "w": 80, "h": 14 },
+      "fontSize": 10,
+      "align": "right",
+      "autoWidth": true,
+      "valign": "center",
+      "color": "whiteA145"
+    },
+    {
+      "id": "state",
+      "type": "text",
+      "layer": 5,
+      "bind": "state",
+      "frame": { "x": "margin", "y": "deck.y+27", "w": "screen.w-2*margin", "h": 14 },
+      "fontSize": 10,
+      "bold": true,
+      "align": "center",
+      "autoWidth": true,
+      "valign": "center",
+      "color": "ink"
+    },
+    {
+      "id": "stateIcon",
+      "type": "icon",
+      "layer": 5,
+      "bind": "playback",
+      "visible": "notScrubbing",
+      "frame": { "x": "state.x-13", "y": "state.y+(state.h-9)/2", "w": 9, "h": 9 },
+      "color": "accent"
+    }
+  ]
+}
