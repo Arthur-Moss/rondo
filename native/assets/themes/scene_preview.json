@@ -74,14 +74,36 @@
           "color": "muted"
         },
         {
+          "id": "progress",
+          "type": "progress",
+          "value": "previewProgress",
+          "max": 1,
+          "frame": { "x": 16, "y": "parent.h-20", "w": "parent.w-32", "h": 10 },
+          "trackColor": "#30ffffff",
+          "playedColor": "accent",
+          "thumb": 0,
+          "bar": 2,
+          "opacity": 0.9,
+          "layer": 1
+        },
+        {
+          "id": "source",
+          "type": "text",
+          "bind": "source",
+          "frame": { "x": 16, "y": "progress.y-78", "w": "parent.w-112", "h": 22 },
+          "fontSize": 9,
+          "maxLines": 2,
+          "color": "muted"
+        },
+        {
           "type": "rect",
-          "frame": { "x": 16, "y": 78, "w": "120*textScale", "h": 3 },
+          "frame": { "x": 16, "bottom": "source.y-8", "w": "120*textScale", "h": 3 },
           "color": "accent"
         },
         {
           "type": "rect",
           "visible": "external",
-          "frame": { "x": 16, "y": 96, "w": 72, "h": 20 },
+          "frame": { "x": "parent.w-88", "y": "source.y", "w": 72, "h": 20 },
           "radius": 8,
           "color": "accent"
         },
@@ -89,7 +111,7 @@
           "type": "text",
           "visible": "external",
           "text": "EXTERNAL",
-          "frame": { "x": 16, "y": 96, "w": 72, "h": 20 },
+          "frame": { "x": "parent.w-88", "y": "source.y", "w": 72, "h": 20 },
           "fontSize": 8,
           "bold": true,
           "align": "center",
@@ -100,19 +122,11 @@
           "type": "text",
           "visible": { "not": "external" },
           "text": "BUNDLED",
-          "frame": { "x": 16, "y": 96, "w": 72, "h": 20 },
+          "frame": { "x": "parent.w-88", "y": "source.y", "w": 72, "h": 20 },
           "fontSize": 8,
           "bold": true,
           "align": "center",
           "valign": "center",
-          "color": "muted"
-        },
-        {
-          "type": "text",
-          "bind": "source",
-          "frame": { "x": 16, "y": 126, "w": "parent.w-32", "h": 32 },
-          "fontSize": 9,
-          "maxLines": 2,
           "color": "muted"
         },
         {
@@ -121,8 +135,8 @@
           "action": "togglePreview",
           "bind": "button",
           "activeBind": "previewActive",
-          "frame": { "x": 16, "y": 172, "w": 176, "h": 36 },
-          "hitArea": { "x": 12, "y": 168, "w": 184, "h": 44 },
+          "frame": { "x": "parent.w-192", "y": "progress.y-46", "w": 176, "h": 36 },
+          "hitArea": { "x": "previewToggle.x-4", "y": "previewToggle.y-4", "w": "previewToggle.w+8", "h": "previewToggle.h+8" },
           "radius": 8,
           "paddingX": 8,
           "fontSize": 11,
@@ -134,21 +148,9 @@
           }
         },
         {
-          "type": "progress",
-          "value": "previewProgress",
-          "max": 1,
-          "frame": { "x": 16, "y": 222, "w": "parent.w-32", "h": 10 },
-          "trackColor": "#30ffffff",
-          "playedColor": "accent",
-          "thumb": 0,
-          "bar": 2,
-          "opacity": 0.9,
-          "layer": 1
-        },
-        {
           "type": "text",
           "bind": "hint",
-          "frame": { "x": 16, "bottom": "parent.h-16", "w": "parent.w-32" },
+          "frame": { "x": 16, "y": "previewToggle.y", "w": "previewToggle.x-32" },
           "fontSize": 11,
           "maxLines": 3,
           "color": "ink"
