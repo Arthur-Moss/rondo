@@ -85,6 +85,7 @@ jobs:
           tail -c +73 "$bundle" | tar -tzf - | grep -q '^\./themes/scene_preview.json$'
           tail -c +73 "$bundle" | tar -tzf - | grep -q '^\./themes/scene_preview.png$'
           tail -c +73 "$bundle" | tar -tzf - | grep -q '^\./themes/layout_preview.json$'
+          node -e 'const s=require("./native/assets/themes/layout_preview.json");let row=false,column=false,gap=false,padding=false;function walk(a){for(const n of a){row||=n.layout?.direction==="row";column||=n.layout?.direction==="column";gap||=n.layout?.gap>0;padding||=n.padding>0;if(n.children)walk(n.children)}}walk(s.components);if(!row||!column||!gap||!padding)throw Error("incomplete layout preview")'
           out="firmware/out/rondo-now-playing-${GITHUB_SHA::7}.zip"
           bash firmware/build.sh "$bundle" "$out"
           unzip -t "$out"
