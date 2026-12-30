@@ -15,12 +15,12 @@
 - На устройстве сцена переопределяется файлом `Rondo/themes/now_playing.json` на microSD. Runtime перечитывает его после изменения; при ошибке использует встроенную сцену.
 - На реальном Y1 подтверждены загрузка внешней сцены и применение изменений размера шрифта без пересборки.
 - `SceneContext` отделяет базовую отрисовку от playback; `SceneBindings` передаёт текст, флаги и числа, а `PlaybackSceneBindings` сохраняет привязки Now Playing.
-- Последний подтверждённый этап — этап 4, commit `b20f366`: CI `Native Y1 build` #19 успешен, универсальные компоненты и компоновка проверены на реальном Y1.
+- Последняя подтверждённая веха — commit `f4a5c2e`, CI `Native Y1 build` #21: перемещение и вложенность групп, padding, clipping, ввод и Now Playing проверены на реальном Y1.
 - Этап 3 полностью проверен на Y1: Scene preview, BUNDLED/EXTERNAL, внешняя сцена, изменение палитры, fallback, Menu и Now Playing работают.
 - Интерактивный `button` проверен на Y1: отрисовка, Center, переключение состояний, фокус и колесо работают.
 - Универсальные `image` и `icon` проверены на Y1: PNG, Info, размеры, позиция, прозрачность, слои и кнопка работают.
 - Этап 4 — DONE: `image`, `icon`, `button`, `progress` и адаптивная компоновка Scene preview проверены на реальном Y1.
-- Этап 5 — IN PROGRESS: `group` поддерживает `padding`, а Layout preview демонстрирует перемещение, вложенность и clipping; требуется проверка на Y1.
+- Этап 5 — IN PROGRESS: `group` и Layout preview проверены на Y1 в `f4a5c2e` / CI #21; полный Layout Engine ещё в разработке.
 - Локальная ветка и `origin/feature/now-playing-redesign` синхронизированы на `5efcbe3`; `ahead 0, behind 0`.
 - Перед Git-операциями проверить `git status` и `git log --graph --all`; не делать reset, rebase, merge или force-push без отдельного согласования.
 - `webbridge-scene-after-commit.json` был нетрекаемым служебным файлом; не включать его в коммиты без проверки.
