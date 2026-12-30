@@ -673,7 +673,7 @@ yyjson_doc* readScene(const std::string& path) {
   yyjson_read_err error{};
   yyjson_doc* doc = yyjson_read_file(path.c_str(), 0, nullptr, &error);
   if (!doc) {
-    sceneError(path, nullptr, std::string("JSON: ") + yyjson_read_error(&error) + " (code " + std::to_string(error.code) + ")");
+    sceneError(path, nullptr, std::string("JSON: ") + (error.msg ? error.msg : "read failed") + " (code " + std::to_string(error.code) + ")");
     return nullptr;
   }
   yyjson_val* root = yyjson_doc_get_root(doc);
