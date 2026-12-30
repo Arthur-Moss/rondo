@@ -5,8 +5,8 @@
 
 #include <yyjson.h>
 
-#include "../shell/scene_expression.h"
-#include "../shell/scene_flow.h"
+#include "../../shell/scene_expression.h"
+#include "../../shell/scene_flow.h"
 
 namespace {
 
