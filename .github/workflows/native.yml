@@ -84,6 +84,7 @@ jobs:
           tail -c +73 "$bundle" | tar -tzf - | grep -q '^\./themes/now_playing.json$'
           tail -c +73 "$bundle" | tar -tzf - | grep -q '^\./themes/scene_preview.json$'
           tail -c +73 "$bundle" | tar -tzf - | grep -q '^\./themes/scene_preview.png$'
+          tail -c +73 "$bundle" | tar -tzf - | grep -q '^\./themes/layout_preview.json$'
           out="firmware/out/rondo-now-playing-${GITHUB_SHA::7}.zip"
           bash firmware/build.sh "$bundle" "$out"
           unzip -t "$out"

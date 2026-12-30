@@ -491,7 +491,9 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
   } else if (type == "group") {
     e.c.pushOffset(r.x, r.y);
     if (boolean(node, "clip", false)) e.c.pushClip({0, 0, r.w, r.h});
-    Rect childParent{0, 0, logical.w, logical.h};
+    float padding = std::max(0.f, expression(s, yyjson_obj_get(node, "padding"), 0));
+    e.c.pushOffset(e.dpf(padding), e.dpf(padding));
+    Rect childParent{0, 0, std::max(0.f, logical.w - 2 * padding), std::max(0.f, logical.h - 2 * padding)};
     std::string transition = str(node, "transition");
     PlaybackSceneContext* c = s.playback;
     if (c && transition == "track" && c->changeT < 1) {
@@ -516,6 +518,7 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
       drawChildren(s, yyjson_obj_get(node, "children"), childParent);
       if (c && transition == "chapter" && c->chapterT < 1) e.c.popAlpha(), e.c.popOffset();
     }
+    e.c.popOffset();
     if (boolean(node, "clip", false)) e.c.popClip();
     e.c.popOffset();
   }

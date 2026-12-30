@@ -85,8 +85,43 @@ class ScenePreviewScreen final : public DeclarativeScreen {
   PreviewBindings bindings_;
 };
 
+class LayoutBindings final : public SceneBindings {
+ public:
+  explicit LayoutBindings(const bool& active) : active_(active) {}
+
+  std::string text(const std::string& name) const override {
+    if (name == "title") return tr("settings.theme.layoutPreview");
+    if (name == "button") return tr("settings.theme.layoutPreviewToggle");
+    if (name == "hint") return tr("settings.theme.layoutPreviewHint");
+    return "";
+  }
+  bool flag(const std::string& name) const override { return name == "layoutActive" && active_; }
+
+ private:
+  const bool& active_;
+};
+
+class LayoutPreviewScreen final : public DeclarativeScreen {
+ public:
+  LayoutPreviewScreen()
+      : DeclarativeScreen(tr("settings.theme.layoutPreview"), "layout_preview"), bindings_(active_) {}
+
+ protected:
+  const SceneBindings* sceneBindings() const override { return &bindings_; }
+  bool sceneAction(const std::string& name) override {
+    if (name != "toggleLayout") return false;
+    active_ = !active_;
+    return true;
+  }
+
+ private:
+  bool active_ = false;
+  LayoutBindings bindings_;
+};
+
 }  // namespace
 
 std::unique_ptr<Screen> makeScenePreview() { return std::make_unique<ScenePreviewScreen>(); }
+std::unique_ptr<Screen> makeLayoutPreview() { return std::make_unique<LayoutPreviewScreen>(); }
 
 }  // namespace rondo::shell

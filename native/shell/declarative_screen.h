@@ -30,5 +30,6 @@ class DeclarativeScreen : public Screen {
 };
 
 std::unique_ptr<Screen> makeScenePreview();
+std::unique_ptr<Screen> makeLayoutPreview();
 
 }  // namespace rondo::shell
