@@ -720,7 +720,7 @@ std::string stampKey(const std::string& path, const Stamp& s) {
 
 }  // namespace
 
-bool PlaybackSceneBindings::flag(const std::string& name) const {
+bool rondo::shell::PlaybackSceneBindings::flag(const std::string& name) const {
   const PlaybackSceneContext& c = context_;
   if (!c.state) return false;
   const PlayerState& st = *c.state;
@@ -742,9 +742,9 @@ bool PlaybackSceneBindings::flag(const std::string& name) const {
   return false;
 }
 
-float PlaybackSceneBindings::number(const std::string& name) const { return flag(name) ? 1.f : 0.f; }
+float rondo::shell::PlaybackSceneBindings::number(const std::string& name) const { return flag(name) ? 1.f : 0.f; }
 
-std::string PlaybackSceneBindings::text(const std::string& bind) const {
+std::string rondo::shell::PlaybackSceneBindings::text(const std::string& bind) const {
   const PlaybackSceneContext& c = context_;
   if (!c.state) return "";
   const PlayerState& st = *c.state;
@@ -802,14 +802,14 @@ std::string PlaybackSceneBindings::text(const std::string& bind) const {
   return "";
 }
 
-DeclarativeScene::DeclarativeScene(std::string id) : impl_(std::make_unique<Impl>()) {
+rondo::shell::DeclarativeScene::DeclarativeScene(std::string id) : impl_(std::make_unique<Impl>()) {
   impl_->id = std::move(id);
 }
-DeclarativeScene::~DeclarativeScene() = default;
-bool DeclarativeScene::valid() const { return impl_->doc != nullptr; }
-std::string DeclarativeScene::source() const { return impl_->activeSource; }
+rondo::shell::DeclarativeScene::~DeclarativeScene() = default;
+bool rondo::shell::DeclarativeScene::valid() const { return impl_->doc != nullptr; }
+std::string rondo::shell::DeclarativeScene::source() const { return impl_->activeSource; }
 
-bool DeclarativeScene::refresh(const std::string& assetsDir, int64_t now, bool force) {
+bool rondo::shell::DeclarativeScene::refresh(const std::string& assetsDir, int64_t now, bool force) {
   Impl& s = *impl_;
   if (!force && now - s.lastPoll < 500 * kMs) return false;
   s.lastPoll = now;
@@ -848,9 +848,9 @@ bool DeclarativeScene::refresh(const std::string& assetsDir, int64_t now, bool f
   return true;
 }
 
-void DeclarativeScene::draw(SceneContext& context) { draw(context, nullptr); }
-void DeclarativeScene::draw(PlaybackSceneContext& context) { draw(context, &context); }
-void DeclarativeScene::draw(SceneContext& context, PlaybackSceneContext* playback) {
+void rondo::shell::DeclarativeScene::draw(SceneContext& context) { draw(context, nullptr); }
+void rondo::shell::DeclarativeScene::draw(PlaybackSceneContext& context) { draw(context, &context); }
+void rondo::shell::DeclarativeScene::draw(SceneContext& context, PlaybackSceneContext* playback) {
   if (!impl_->doc || (playback && !playback->state)) return;
   Impl& s = *impl_;
   s.context = &context;
@@ -872,7 +872,7 @@ void DeclarativeScene::draw(SceneContext& context, PlaybackSceneContext* playbac
   s.playback = nullptr;
 }
 
-bool DeclarativeScene::handleAction(Action action, int steps, const std::function<bool(const std::string&)>& handler) {
+bool rondo::shell::DeclarativeScene::handleAction(Action action, int steps, const std::function<bool(const std::string&)>& handler) {
   Impl& s = *impl_;
   if (s.actions.empty()) return false;
   if (s.focus >= int(s.actions.size())) s.focus = 0;
