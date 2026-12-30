@@ -50,6 +50,7 @@ struct DeclarativeScene::Impl {
   Rect parent;
   SceneContext* context = nullptr;
   PlaybackSceneContext* playback = nullptr;
+  std::unordered_map<yyjson_val*, Rect> flowLayouts;
   std::vector<std::string> actions;
   int focus = 0;
 
@@ -269,6 +270,7 @@ Rect layout(DeclarativeScene::Impl& s, yyjson_val* node) {
 void remember(DeclarativeScene::Impl& s, yyjson_val* node, Rect r) {
   std::string id = str(node, "id");
   if (!id.empty()) s.layouts[id] = r;
+  if (s.flowLayouts.find(node) != s.flowLayouts.end()) s.flowLayouts[node] = r;
 }
 Rect pixels(Env& e, Rect r) { return {e.dpf(r.x), e.dpf(r.y), e.dpf(r.w), e.dpf(r.h)}; }
 
@@ -415,6 +417,7 @@ void applyFlow(DeclarativeScene::Impl& s, yyjson_val* spec, yyjson_val* children
       item.r.x = crossAt, item.r.y = cursor;
       cursor += item.r.h + gap;
     }
+    s.flowLayouts[item.node] = item.r;
     remember(s, item.node, item.r);
   }
 }
@@ -428,7 +431,9 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
   yyjson_val* opacity = yyjson_obj_get(node, "opacity");
   if (yyjson_is_num(opacity)) e.c.pushAlpha(float(yyjson_get_num(opacity)));
   std::string type = str(node, "type");
-  Rect logical = layout(s, node), r = pixels(e, logical);
+  auto positioned = s.flowLayouts.find(node);
+  Rect logical = positioned != s.flowLayouts.end() ? positioned->second : layout(s, node);
+  Rect r = pixels(e, logical);
   if (type == "rect") {
     Color top = colorOf(s, yyjson_obj_get(node, "color"), 0);
     yyjson_val* bottom = yyjson_obj_get(node, "bottomColor");
@@ -782,6 +787,7 @@ void DeclarativeScene::draw(SceneContext& context, PlaybackSceneContext* playbac
   s.playback = playback;
   if (playback) playback->previous = false;
   s.layouts.clear();
+  s.flowLayouts.clear();
   s.actions.clear();
   float scale = context.e.p.scale;
   Rect screen{0, 0, context.width / scale, context.height / scale};

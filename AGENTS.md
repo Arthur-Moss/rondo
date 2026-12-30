@@ -17,7 +17,7 @@
 - `SceneContext` отделяет базовую отрисовку от playback; `SceneBindings` передаёт текст, флаги и числа, а `PlaybackSceneBindings` сохраняет привязки Now Playing.
 - Последняя подтверждённая веха — commit `f4a5c2e`, CI `Native Y1 build` #21: перемещение и вложенность групп, padding, clipping, ввод и Now Playing проверены на реальном Y1.
 - Player preview реализован в `50aaf09` (CI #24) и ожидает проверки на реальном Y1.
-- Этап 5 — IN PROGRESS: полный Layout Engine ещё не завершён.
+- Этап 5 — IN PROGRESS: `drawNode` сохраняет позиции `applyFlow`, пересечение hitArea shuffle/repeat исправлено; требуется проверка на Y1.
 - Фактические результаты, ошибки и ближайшие этапы — в `NOTES.md`.
 - `webbridge-scene-after-commit.json` — служебный файл; не включать его в коммиты без отдельной проверки.
 

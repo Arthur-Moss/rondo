@@ -175,13 +175,14 @@
       ]
     },
     {
+      "id": "shuffle",
       "type": "button",
       "layer": 5,
       "action": "toggleShuffle",
       "icon": "Shuffle",
       "activeBind": "shuffle",
-      "frame": { "x": "artwork.x", "y": "min(artwork.bottom+8,deck.y-28)", "w": 55, "h": 24 },
-      "hitArea": { "x": "artwork.x-3", "y": "min(artwork.bottom+5,deck.y-31)", "w": 61, "h": 30 },
+      "frame": { "x": "artwork.x", "y": "min(artwork.bottom+8,deck.y-28)", "w": "(artwork.w-6)/2", "h": 24 },
+      "hitArea": { "x": "shuffle.x-2", "y": "shuffle.y-2", "w": "shuffle.w+4", "h": 28 },
       "radius": 6,
       "states": {
         "default": { "color": "whiteA80" },
@@ -190,13 +191,14 @@
       }
     },
     {
+      "id": "repeat",
       "type": "button",
       "layer": 5,
       "action": "cycleRepeat",
       "icon": "Repeat",
       "activeBind": "repeat",
-      "frame": { "x": "artwork.right-55", "y": "min(artwork.bottom+8,deck.y-28)", "w": 55, "h": 24 },
-      "hitArea": { "x": "artwork.right-58", "y": "min(artwork.bottom+5,deck.y-31)", "w": 61, "h": 30 },
+      "frame": { "x": "shuffle.right+6", "y": "min(artwork.bottom+8,deck.y-28)", "w": "shuffle.w", "h": 24 },
+      "hitArea": { "x": "repeat.x-2", "y": "repeat.y-2", "w": "repeat.w+4", "h": 28 },
       "radius": 6,
       "states": {
         "default": { "color": "whiteA80" },
