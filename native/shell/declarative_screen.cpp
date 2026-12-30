@@ -96,6 +96,7 @@ class LayoutBindings final : public SceneBindings {
     return "";
   }
   bool flag(const std::string& name) const override { return name == "layoutActive" && active_; }
+  float number(const std::string& name) const override { return flag(name) ? 1.f : 0.f; }
 
  private:
   const bool& active_;
