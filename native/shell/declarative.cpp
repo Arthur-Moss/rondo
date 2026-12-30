@@ -16,6 +16,8 @@
 #include <yyjson.h>
 
 #include "books.h"
+#include "scene_expression.h"
+#include "scene_flow.h"
 
 namespace rondo::shell {
 namespace {
@@ -74,125 +76,32 @@ void sceneErrorOnce(DeclarativeScene::Impl& s, yyjson_val* node, const std::stri
   if (s.reported.insert(key).second) sceneError(s.activeSource, node, reason + ": " + expression);
 }
 
-// Arithmetic in frames is deliberately small: references, + - * /, parentheses and min/max/if.
-// It lets a theme relate any two component ids without putting layout conditions back into C++.
-class Expression {
- public:
-  Expression(DeclarativeScene::Impl& scene, const std::string& text, const Rect& screen)
-      : s_(scene), text_(text), p_(text_.c_str()), screen_(screen) {}
-  float eval(bool* valid) {
-    float v = sum();
-    space();
-    *valid = ok_ && *p_ == 0 && isfinite(v);
-    return *valid ? v : 0;
-  }
-
- private:
-  void space() { while (*p_ && isspace((unsigned char)*p_)) p_++; }
-  std::string identifier() {
-    space();
-    const char* start = p_;
-    while (isalnum((unsigned char)*p_) || *p_ == '_' || *p_ == '.') p_++;
-    return std::string(start, p_ - start);
-  }
-  float variable(const std::string& n) {
-    if (n == "screen.w") return screen_.w;
-    if (n == "screen.h") return screen_.h;
-    if (n == "parent.x") return s_.parent.x;
-    if (n == "parent.y") return s_.parent.y;
-    if (n == "parent.w") return s_.parent.w;
-    if (n == "parent.h") return s_.parent.h;
-    auto v = s_.vars.find(n);
-    if (v != s_.vars.end()) return v->second;
-    size_t dot = n.rfind('.');
-    if (dot != std::string::npos) {
-      auto it = s_.layouts.find(n.substr(0, dot));
-      if (it != s_.layouts.end()) {
-        const Rect& r = it->second;
-        std::string part = n.substr(dot + 1);
-        if (part == "x") return r.x;
-        if (part == "y") return r.y;
-        if (part == "w") return r.w;
-        if (part == "h") return r.h;
-        if (part == "right") return r.right();
-        if (part == "bottom") return r.bottom();
-      }
-    }
-    if (s_.context->bindings) return s_.context->bindings->number(n);
-    return 0;  // a hidden component has no layout; if() can still use its zero-sized references
-  }
-  float primary() {
-    space();
-    if (*p_ == '(') {
-      p_++;
-      float v = sum();
-      space();
-      if (*p_ != ')') ok_ = false;
-      else p_++;
-      return v;
-    }
-    if (isalpha((unsigned char)*p_) || *p_ == '_') {
-      std::string name = identifier();
-      space();
-      if (*p_ != '(') return variable(name);
-      p_++;
-      float a = sum(), b = 0, c = 0;
-      space();
-      if (*p_ == ',') { p_++; b = sum(); }
-      space();
-      if (*p_ == ',') { p_++; c = sum(); }
-      space();
-      if (*p_ != ')') ok_ = false;
-      else p_++;
-      if (name == "min") return std::min(a, b);
-      if (name == "max") return std::max(a, b);
-      if (name == "if") return a != 0 ? b : c;
-      ok_ = false;
-      return 0;
-    }
-    char* end = nullptr;
-    float v = strtof(p_, &end);
-    if (end == p_) {
-      ok_ = false;
-      return 0;
-    }
-    p_ = end;
-    return v;
-  }
-  float unary() {
-    space();
-    if (*p_ == '+') { p_++; return unary(); }
-    if (*p_ == '-') { p_++; return -unary(); }
-    return primary();
-  }
-  float product() {
-    float v = unary();
-    for (;;) {
-      space();
-      if (*p_ == '*') { p_++; v *= unary(); }
-      else if (*p_ == '/') {
-        p_++;
-        float d = unary();
-        if (d == 0) ok_ = false, v = 0;
-        else v /= d;
-      } else return v;
+float variable(DeclarativeScene::Impl& s, const std::string& n, const Rect& screen) {
+  if (n == "screen.w") return screen.w;
+  if (n == "screen.h") return screen.h;
+  if (n == "parent.x") return s.parent.x;
+  if (n == "parent.y") return s.parent.y;
+  if (n == "parent.w") return s.parent.w;
+  if (n == "parent.h") return s.parent.h;
+  auto v = s.vars.find(n);
+  if (v != s.vars.end()) return v->second;
+  size_t dot = n.rfind('.');
+  if (dot != std::string::npos) {
+    auto it = s.layouts.find(n.substr(0, dot));
+    if (it != s.layouts.end()) {
+      const Rect& r = it->second;
+      std::string part = n.substr(dot + 1);
+      if (part == "x") return r.x;
+      if (part == "y") return r.y;
+      if (part == "w") return r.w;
+      if (part == "h") return r.h;
+      if (part == "right") return r.right();
+      if (part == "bottom") return r.bottom();
     }
   }
-  float sum() {
-    float v = product();
-    for (;;) {
-      space();
-      if (*p_ == '+') { p_++; v += product(); }
-      else if (*p_ == '-') { p_++; v -= product(); }
-      else return v;
-    }
-  }
-  DeclarativeScene::Impl& s_;
-  const std::string text_;
-  const char* p_;
-  const Rect& screen_;
-  bool ok_ = true;
-};
+  if (s.context->bindings) return s.context->bindings->number(n);
+  return 0;  // a hidden component has no layout; if() can still use its zero-sized references
+}
 
 float expression(DeclarativeScene::Impl& s, yyjson_val* v, float fallback = 0, yyjson_val* owner = nullptr) {
   if (yyjson_is_num(v)) return float(yyjson_get_num(v));
@@ -202,7 +111,7 @@ float expression(DeclarativeScene::Impl& s, yyjson_val* v, float fallback = 0, y
   float scale = s.context->e.p.scale;
   Rect screen{0, 0, s.context->width / scale, s.context->height / scale};
   std::string text(yyjson_get_str(v), yyjson_get_len(v));
-  Expression ex(s, text, screen);
+  rondo::scene::Expression ex(text, [&](const std::string& n) { return variable(s, n, screen); });
   float out = ex.eval(&ok);
   if (!ok) sceneErrorOnce(s, owner, text, "invalid expression");
   return ok ? out : fallback;
@@ -398,45 +307,15 @@ Rect hitArea(DeclarativeScene::Impl& s, yyjson_val* node, Rect fallback) {
   return r;
 }
 
-float aligned(const std::string& align, float freeSpace) {
-  if (align == "center") return freeSpace / 2;
-  if (align == "end") return freeSpace;
-  return 0;
-}
-
 void applyFlow(DeclarativeScene::Impl& s, yyjson_val* spec, yyjson_val* children, Rect parent) {
-  if (!yyjson_is_obj(spec)) return;
-  bool row = str(spec, "direction", "row") == "row";
-  if (!row && str(spec, "direction", "row") != "column") return;
-  float gap = std::max(0.f, expression(s, yyjson_obj_get(spec, "gap"), 0, spec));
-  struct Item { yyjson_val* node; Rect r; };
-  std::vector<Item> items;
-  float used = 0, cross = 0;
-  size_t i, n;
-  yyjson_val* node;
-  yyjson_arr_foreach(children, i, n, node) {
-    if (!visible(s, yyjson_obj_get(node, "visible"))) continue;
-    Rect r = layout(s, node);
-    if (str(node, "position") == "absolute") continue;
-    items.push_back({node, r});
-    used += row ? r.w : r.h;
-    cross = std::max(cross, row ? r.h : r.w);
-  }
-  if (items.empty()) return;
-  used += gap * float(items.size() - 1);
-  float cursor = aligned(str(spec, "align", "start"), (row ? parent.w : parent.h) - used);
-  float crossAt = aligned(str(spec, "crossAlign", "start"), (row ? parent.h : parent.w) - cross);
-  for (Item& item : items) {
-    if (row) {
-      item.r.x = cursor, item.r.y = crossAt;
-      cursor += item.r.w + gap;
-    } else {
-      item.r.x = crossAt, item.r.y = cursor;
-      cursor += item.r.h + gap;
-    }
-    s.flowLayouts[item.node] = item.r;
-    remember(s, item.node, item.r);
-  }
+  rondo::scene::applyFlow(spec, children, parent,
+                          [&](yyjson_val* node) { return layout(s, node); },
+                          [&](yyjson_val* node, const Rect& r) {
+                            s.flowLayouts[node] = r;
+                            remember(s, node, r);
+                          },
+                          [&](yyjson_val* node) { return visible(s, yyjson_obj_get(node, "visible")); },
+                          [&](yyjson_val* v, float fallback, yyjson_val* owner) { return expression(s, v, fallback, owner); });
 }
 
 void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {

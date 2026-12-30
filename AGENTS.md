@@ -19,6 +19,7 @@
 - Player preview реализован в `50aaf09` (CI #24) и ожидает проверки на реальном Y1.
 - Этап 5 — IN PROGRESS: `drawNode` сохраняет позиции `applyFlow`, пересечение hitArea shuffle/repeat исправлено; требуется проверка на Y1.
 - Лог ошибок сцены — IMPLEMENTED: элемент и причина выводятся для JSON, типов и expressions; затем проверка расположения на ПК в CI.
+- Проверка расположения — IMPLEMENTED: `scene_expression` и `scene_flow` общие для Runtime и PC-checker при всех textScale.
 - Фактические результаты, ошибки и ближайшие этапы — в `NOTES.md`.
 - `webbridge-scene-after-commit.json` — служебный файл; не включать его в коммиты без отдельной проверки.
 
