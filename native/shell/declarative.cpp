@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -51,6 +52,7 @@ struct DeclarativeScene::Impl {
   SceneContext* context = nullptr;
   PlaybackSceneContext* playback = nullptr;
   std::unordered_map<yyjson_val*, Rect> flowLayouts;
+  std::unordered_set<std::string> reported;
   std::vector<std::string> actions;
   int focus = 0;
 
@@ -58,6 +60,21 @@ struct DeclarativeScene::Impl {
 };
 
 namespace {
+
+std::string nodeName(yyjson_val* node) {
+  if (!node) return "scene";
+  std::string id = str(node, "id");
+  return id.empty() ? str(node, "type", "unknown") : id;
+}
+void sceneError(const std::string& path, yyjson_val* node, const std::string& reason) {
+  fprintf(stderr, "rondo: scene %s: %s: %s\n", path.c_str(), nodeName(node).c_str(), reason.c_str());
+}
+void sceneErrorOnce(DeclarativeScene::Impl& s, yyjson_val* node, const std::string& expression, const std::string& reason) {
+  std::string key = s.activeSource + "|" + nodeName(node) + "|" + expression + "|" + reason;
+  if (s.reported.insert(key).second) sceneError(s.activeSource, node, reason + ": " + expression);
+}
+
+}  // namespace
 
 // Arithmetic in frames is deliberately small: references, + - * /, parentheses and min/max/if.
 // It lets a theme relate any two component ids without putting layout conditions back into C++.
@@ -179,15 +196,17 @@ class Expression {
   bool ok_ = true;
 };
 
-float expression(DeclarativeScene::Impl& s, yyjson_val* v, float fallback = 0) {
+float expression(DeclarativeScene::Impl& s, yyjson_val* v, float fallback = 0, yyjson_val* owner = nullptr) {
   if (yyjson_is_num(v)) return float(yyjson_get_num(v));
   if (!yyjson_is_str(v)) return fallback;
   bool ok = false;
   // screen is always the full logical canvas, not the current group's parent.
   float scale = s.context->e.p.scale;
   Rect screen{0, 0, s.context->width / scale, s.context->height / scale};
-  Expression ex(s, std::string(yyjson_get_str(v), yyjson_get_len(v)), screen);
+  std::string text(yyjson_get_str(v), yyjson_get_len(v));
+  Expression ex(s, text, screen);
   float out = ex.eval(&ok);
+  if (!ok) sceneErrorOnce(s, owner, text, "invalid expression");
   return ok ? out : fallback;
 }
 
@@ -256,14 +275,14 @@ Rect layout(DeclarativeScene::Impl& s, yyjson_val* node) {
     std::string id = str(node, "id");
     if (!id.empty()) s.layouts[id] = r;
   };
-  r.w = std::max(0.f, expression(s, yyjson_obj_get(f, "w"), 0));
+  r.w = std::max(0.f, expression(s, yyjson_obj_get(f, "w"), 0, node));
   save();
-  r.h = std::max(0.f, expression(s, yyjson_obj_get(f, "h"), 0));
+  r.h = std::max(0.f, expression(s, yyjson_obj_get(f, "h"), 0, node));
   save();  // self references: x may use this component's w, bottom may use its h
-  if (yyjson_obj_get(f, "x")) r.x = expression(s, yyjson_obj_get(f, "x"), 0);
-  else if (yyjson_obj_get(f, "right")) r.x = expression(s, yyjson_obj_get(f, "right"), 0) - r.w;
-  if (yyjson_obj_get(f, "y")) r.y = expression(s, yyjson_obj_get(f, "y"), 0);
-  else if (yyjson_obj_get(f, "bottom")) r.y = expression(s, yyjson_obj_get(f, "bottom"), 0) - r.h;
+  if (yyjson_obj_get(f, "x")) r.x = expression(s, yyjson_obj_get(f, "x"), 0, node);
+  else if (yyjson_obj_get(f, "right")) r.x = expression(s, yyjson_obj_get(f, "right"), 0, node) - r.w;
+  if (yyjson_obj_get(f, "y")) r.y = expression(s, yyjson_obj_get(f, "y"), 0, node);
+  else if (yyjson_obj_get(f, "bottom")) r.y = expression(s, yyjson_obj_get(f, "bottom"), 0, node) - r.h;
   save();
   return r;
 }
@@ -311,7 +330,7 @@ void drawText(DeclarativeScene::Impl& s, yyjson_val* node, Rect r) {
   }
   bool autoHeight = !yyjson_obj_get(f, "h");
   if (autoHeight) r.h = contentH / scale + 2 * padY;
-  if (yyjson_obj_get(f, "bottom")) r.y = expression(s, yyjson_obj_get(f, "bottom"), r.bottom()) - r.h;
+  if (yyjson_obj_get(f, "bottom")) r.y = expression(s, yyjson_obj_get(f, "bottom"), r.bottom(), node) - r.h;
   remember(s, node, r);
   Rect pr = pixels(e, r);
   Color ink = colorOf(s, yyjson_obj_get(node, "color"));
@@ -374,10 +393,10 @@ Rect hitArea(DeclarativeScene::Impl& s, yyjson_val* node, Rect fallback) {
   yyjson_val* area = yyjson_obj_get(node, "hitArea");
   if (!yyjson_is_obj(area)) return fallback;
   Rect r = fallback;
-  if (yyjson_obj_get(area, "x")) r.x = expression(s, yyjson_obj_get(area, "x"), r.x);
-  if (yyjson_obj_get(area, "y")) r.y = expression(s, yyjson_obj_get(area, "y"), r.y);
-  if (yyjson_obj_get(area, "w")) r.w = std::max(0.f, expression(s, yyjson_obj_get(area, "w"), r.w));
-  if (yyjson_obj_get(area, "h")) r.h = std::max(0.f, expression(s, yyjson_obj_get(area, "h"), r.h));
+  if (yyjson_obj_get(area, "x")) r.x = expression(s, yyjson_obj_get(area, "x"), r.x, node);
+  if (yyjson_obj_get(area, "y")) r.y = expression(s, yyjson_obj_get(area, "y"), r.y, node);
+  if (yyjson_obj_get(area, "w")) r.w = std::max(0.f, expression(s, yyjson_obj_get(area, "w"), r.w, node));
+  if (yyjson_obj_get(area, "h")) r.h = std::max(0.f, expression(s, yyjson_obj_get(area, "h"), r.h, node));
   return r;
 }
 
@@ -391,7 +410,7 @@ void applyFlow(DeclarativeScene::Impl& s, yyjson_val* spec, yyjson_val* children
   if (!yyjson_is_obj(spec)) return;
   bool row = str(spec, "direction", "row") == "row";
   if (!row && str(spec, "direction", "row") != "column") return;
-  float gap = std::max(0.f, expression(s, yyjson_obj_get(spec, "gap"), 0));
+  float gap = std::max(0.f, expression(s, yyjson_obj_get(spec, "gap"), 0, spec));
   struct Item { yyjson_val* node; Rect r; };
   std::vector<Item> items;
   float used = 0, cross = 0;
@@ -542,8 +561,8 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
       fraction = len > 0 ? float(st.positionMs - lo) / float(len) : 0;
       marker = c.scrubMarker;
     } else {
-      float value = expression(s, yyjson_obj_get(node, "value"), 0);
-      float maximum = expression(s, yyjson_obj_get(node, "max"), 1);
+      float value = expression(s, yyjson_obj_get(node, "value"), 0, node);
+      float maximum = expression(s, yyjson_obj_get(node, "max"), 1, node);
       fraction = maximum > 0 ? std::clamp(value / maximum, 0.f, 1.f) : 0;
     }
     progressBar(e, r, colorOf(s, yyjson_obj_get(node, "trackColor"), 0x2dffffff),
@@ -552,7 +571,7 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
   } else if (type == "group") {
     e.c.pushOffset(r.x, r.y);
     if (boolean(node, "clip", false)) e.c.pushClip({0, 0, r.w, r.h});
-    float padding = std::max(0.f, expression(s, yyjson_obj_get(node, "padding"), 0));
+    float padding = std::max(0.f, expression(s, yyjson_obj_get(node, "padding"), 0, node));
     e.c.pushOffset(e.dpf(padding), e.dpf(padding));
     Rect childParent{0, 0, std::max(0.f, logical.w - 2 * padding), std::max(0.f, logical.h - 2 * padding)};
     std::string transition = str(node, "transition");
@@ -597,37 +616,87 @@ void drawChildren(DeclarativeScene::Impl& s, yyjson_val* children, Rect parent, 
   s.parent = old;
 }
 
-bool validateNodes(yyjson_val* nodes, int depth, int* count) {
-  if (!yyjson_is_arr(nodes) || depth > 16) return false;
+bool validateNodes(yyjson_val* nodes, int depth, int* count, const std::string& path) {
+  if (!yyjson_is_arr(nodes)) {
+    sceneError(path, nodes, "components must be an array");
+    return false;
+  }
+  if (depth > 16) {
+    sceneError(path, nodes, "group nesting exceeds 16 levels");
+    return false;
+  }
   size_t i, n;
   yyjson_val* node;
   yyjson_arr_foreach(nodes, i, n, node) {
-    if (++*count > 256 || !yyjson_is_obj(node)) return false;
+    if (++*count > 256) {
+      sceneError(path, node, "component count exceeds 256");
+      return false;
+    }
+    if (!yyjson_is_obj(node)) {
+      sceneError(path, node, "component is not an object");
+      return false;
+    }
     std::string type = str(node, "type");
     static const char* const types[] = {"rect", "gradient", "text", "statusIcons", "icon", "image", "button", "artwork", "progress", "group"};
     bool known = false;
     for (const char* t : types) known |= type == t;
-    if (!known) return false;
-    if (yyjson_val* f = yyjson_obj_get(node, "frame")) if (!yyjson_is_obj(f)) return false;
-    if (type == "button") {
-      if (!yyjson_is_str(yyjson_obj_get(node, "action"))) return false;
-      if (yyjson_obj_get(node, "hitArea") && !yyjson_is_obj(yyjson_obj_get(node, "hitArea"))) return false;
-      if (yyjson_obj_get(node, "states") && !yyjson_is_obj(yyjson_obj_get(node, "states"))) return false;
+    if (!known) {
+      sceneError(path, node, "unknown component type: " + type);
+      return false;
     }
-    if (type == "group" && !validateNodes(yyjson_obj_get(node, "children"), depth + 1, count)) return false;
+    if (yyjson_val* f = yyjson_obj_get(node, "frame")) {
+      if (!yyjson_is_obj(f)) {
+        sceneError(path, node, "frame must be an object");
+        return false;
+      }
+    }
+    if (type == "button") {
+      if (!yyjson_is_str(yyjson_obj_get(node, "action"))) {
+        sceneError(path, node, "button action must be a string");
+        return false;
+      }
+      if (yyjson_obj_get(node, "hitArea") && !yyjson_is_obj(yyjson_obj_get(node, "hitArea"))) {
+        sceneError(path, node, "hitArea must be an object");
+        return false;
+      }
+      if (yyjson_obj_get(node, "states") && !yyjson_is_obj(yyjson_obj_get(node, "states"))) {
+        sceneError(path, node, "states must be an object");
+        return false;
+      }
+    }
+    if (type == "group" && !validateNodes(yyjson_obj_get(node, "children"), depth + 1, count, path)) return false;
   }
   return true;
 }
 
 yyjson_doc* readScene(const std::string& path) {
-  yyjson_doc* doc = yyjson_read_file(path.c_str(), 0, nullptr, nullptr);
-  yyjson_val* root = doc ? yyjson_doc_get_root(doc) : nullptr;
+  yyjson_read_err error{};
+  yyjson_doc* doc = yyjson_read_file(path.c_str(), 0, nullptr, &error);
+  if (!doc) {
+    sceneError(path, nullptr, std::string("JSON: ") + yyjson_read_error(&error) + " (code " + std::to_string(error.code) + ")");
+    return nullptr;
+  }
+  yyjson_val* root = yyjson_doc_get_root(doc);
+  if (!yyjson_is_obj(root)) {
+    sceneError(path, root, "root must be an object");
+    yyjson_doc_free(doc);
+    return nullptr;
+  }
+  yyjson_val* version = yyjson_obj_get(root, "version");
+  if (!yyjson_is_num(version)) {
+    sceneError(path, root, "version is missing or is not a number");
+    yyjson_doc_free(doc);
+    return nullptr;
+  }
+  if (yyjson_get_num(version) != 1) {
+    sceneError(path, root, "unsupported scene version: " + std::to_string(yyjson_get_num(version)));
+    yyjson_doc_free(doc);
+    return nullptr;
+  }
   int count = 0;
-  bool ok = yyjson_is_obj(root) && yyjson_is_num(yyjson_obj_get(root, "version")) &&
-            yyjson_get_num(yyjson_obj_get(root, "version")) == 1 &&
-            validateNodes(yyjson_obj_get(root, "components"), 0, &count) && count > 0;
-  if (!ok) {
-    if (doc) yyjson_doc_free(doc);
+  if (!validateNodes(yyjson_obj_get(root, "components"), 0, &count, path) || count == 0) {
+    if (count == 0) sceneError(path, root, "scene has no components");
+    yyjson_doc_free(doc);
     return nullptr;
   }
   return doc;
@@ -768,6 +837,7 @@ bool DeclarativeScene::refresh(const std::string& assetsDir, int64_t now, bool f
   if (s.doc) yyjson_doc_free(s.doc);
   s.doc = next, s.activeSource = source;
   s.palette.clear(), s.vars.clear();
+  s.reported.clear();
   yyjson_val* root = yyjson_doc_get_root(s.doc);
   size_t i, n;
   yyjson_val *k, *v;
