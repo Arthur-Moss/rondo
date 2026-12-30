@@ -275,6 +275,13 @@ class ThemeScreen : public ShellListScreen {
     layout.chevron = true;
     layout.onSelect = [] { g_app->push(makeLayoutPreview()); };
     rows.push_back(layout);
+    Row player;
+    player.title = tr("settings.theme.playerPreview");
+    player.trailing = "JSON";
+    player.tile = &tiles::nowPlaying;
+    player.chevron = true;
+    player.onSelect = [] { g_app->push(makePlayerPreview()); };
+    rows.push_back(player);
     list_.setRows(std::move(rows), true);
   }
   Tile swatch_{Icon::Check, 0, 0};

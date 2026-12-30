@@ -21,6 +21,7 @@ class DeclarativeScreen : public Screen {
  protected:
   virtual const SceneBindings* sceneBindings() const { return nullptr; }
   virtual bool sceneAction(const std::string&) { return false; }
+  DeclarativeScene& scene() { return scene_; }
   const DeclarativeScene& scene() const { return scene_; }
 
  private:
@@ -31,5 +32,6 @@ class DeclarativeScreen : public Screen {
 
 std::unique_ptr<Screen> makeScenePreview();
 std::unique_ptr<Screen> makeLayoutPreview();
+std::unique_ptr<Screen> makePlayerPreview();
 
 }  // namespace rondo::shell

@@ -486,9 +486,25 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
     float radius = num(node, "radius", 0);
     if (focused) e.c.shape(pixels(e, area), e.dpf(radius + 2), border);
     e.c.shape(r, e.dpf(radius), background);
-    Label text = label(e, textValue(s, str(node, "bind"), node), num(node, "fontSize", 12), boolean(node, "bold", false),
-                       std::max(0.f, r.w - 2 * e.dpf(num(node, "paddingX", 8))));
-    drawLabel(e, text, r.x + (r.w - text.w) / 2, r.y + (r.h - text.h) / 2, ink);
+    std::string value = textValue(s, str(node, "bind"), node);
+    std::string iconName = str(node, "icon"), iconBind = str(node, "iconBind");
+    if (s.playback && iconBind == "playback") iconName = s.playback->state->playing ? "Pause" : "Play";
+    else if (!iconBind.empty() && s.context->bindings) {
+      std::string bound = s.context->bindings->text(iconBind);
+      if (!bound.empty()) iconName = bound;
+    }
+    float iconSize = iconName.empty() ? 0 : std::min(14.f, r.h - 4);
+    float pad = e.dpf(num(node, "paddingX", 8));
+    if (iconSize > 0 && value.empty()) {
+      Rect iconRect{r.x + (r.w - iconSize) / 2, r.y + (r.h - iconSize) / 2, iconSize, iconSize};
+      e.icons.draw(e.c, iconNamed(iconName), iconRect, ink);
+    } else {
+      if (iconSize > 0) e.icons.draw(e.c, iconNamed(iconName), {r.x + pad, r.y + (r.h - iconSize) / 2, iconSize, iconSize}, ink);
+      float textX = r.x + pad + (iconSize > 0 ? iconSize + e.dpf(6) : 0);
+      float available = std::max(0.f, r.w - 2 * pad - (iconSize > 0 ? iconSize + e.dpf(6) : 0));
+      Label text = label(e, value, num(node, "fontSize", 12), boolean(node, "bold", false), available);
+      drawLabel(e, text, textX + (available - text.w) / 2, r.y + (r.h - text.h) / 2, ink);
+    }
   } else if (type == "artwork" && s.playback) {
     const PlaybackSceneContext& c = *s.playback;
     float radius = e.dpf(num(node, "radius", 0));

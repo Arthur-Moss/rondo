@@ -1243,6 +1243,7 @@
     "settings.theme.mainMenu": "Main menu",
     "settings.theme.menuHint": "Center: show or hide · Next/Prev: move",
     "settings.theme.menuShown": "{shown} of {total} shown",
+    "settings.theme.playerPreview": "Player preview",
     "settings.theme.scenePreview": "Scene preview",
     "settings.theme.scenePreviewHint": "Override this screen with Rondo/themes/scene_preview.json on the card",
     "settings.theme.scenePreviewToggle": "Toggle state",

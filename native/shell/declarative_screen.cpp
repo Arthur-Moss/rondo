@@ -1,5 +1,6 @@
 #include "declarative_screen.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "../core/lang.h"
@@ -120,9 +121,67 @@ class LayoutPreviewScreen final : public DeclarativeScreen {
   LayoutBindings bindings_;
 };
 
+class PlayerPreviewScreen final : public DeclarativeScreen {
+ public:
+  PlayerPreviewScreen() : DeclarativeScreen(tr("nowPlaying.header"), "player_preview") {}
+
+  bool tick(int64_t now) override {
+    bool changed = DeclarativeScreen::tick(now);
+    PlayerState s = g_player.state();
+    std::string path = s.index >= 0 ? std::string(s.path) : std::string();
+    if (path != path_) {
+      fromPath_ = path_;
+      if (lastIndex_ >= 0 && s.index >= 0) changeDir_ = s.index >= lastIndex_ ? 1 : -1;
+      lastIndex_ = s.index;
+      path_ = path;
+      changeAt_ = now;
+      changed = true;
+    }
+    return changed || s.playing;
+  }
+  bool step(float) override { return now_ns() - changeAt_ < 320 * kMs; }
+  int64_t wakeAt() const override { return now_ns() - changeAt_ < 320 * kMs ? now_ns() : 0; }
+  void draw(Env& e, float w, float h) override {
+    PlayerState s = g_player.state();
+    PlaybackSceneContext context{e};
+    context.width = w, context.height = h;
+    context.state = &s;
+    context.path = path_;
+    context.fromPath = fromPath_;
+    context.shownPos = PlayerHost::positionAt(s, e.now);
+    context.changeT = std::clamp(float(e.now - changeAt_) / float(320 * kMs), 0.f, 1.f);
+    context.changeDir = changeDir_;
+    context.artMissing = &artMissing_;
+    scene().draw(context);
+  }
+
+ protected:
+  bool sceneAction(const std::string& name) override {
+    if (name == "togglePlayback") transportToggle();
+    else if (name == "nextTrack") transportNext();
+    else if (name == "prevTrack") transportPrev();
+    else if (name == "openQueue") g_app->push(makeQueue());
+    else if (name == "openClassic") openNowPlaying();
+    else if (name == "toggleShuffle") g_player.setShuffle(!g_player.state().shuffle);
+    else if (name == "cycleRepeat") {
+      PlayerState s = g_player.state();
+      g_player.setRepeat(s.repeat == 0 ? 1 : s.repeat == 1 ? 2 : 0);
+    } else return false;
+    return true;
+  }
+
+ private:
+  std::string path_, fromPath_;
+  int lastIndex_ = -1;
+  int64_t changeAt_ = now_ns() - 320 * kMs;
+  int changeDir_ = 1;
+  bool artMissing_ = false;
+};
+
 }  // namespace
 
 std::unique_ptr<Screen> makeScenePreview() { return std::make_unique<ScenePreviewScreen>(); }
 std::unique_ptr<Screen> makeLayoutPreview() { return std::make_unique<LayoutPreviewScreen>(); }
+std::unique_ptr<Screen> makePlayerPreview() { return std::make_unique<PlayerPreviewScreen>(); }
 
 }  // namespace rondo::shell
