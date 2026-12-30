@@ -43,9 +43,11 @@
       },
       "padding": 12,
       "clip": true,
+      "layout": { "direction": "column", "gap": 8, "align": "start", "crossAlign": "start" },
       "children": [
         {
           "type": "rect",
+          "position": "absolute",
           "frame": { "x": -12, "y": -12, "w": "parent.w+24", "h": "parent.h+24" },
           "radius": 10,
           "color": "outer"
@@ -64,9 +66,11 @@
           "frame": { "x": 0, "y": 34, "w": "parent.w", "h": "parent.h-34" },
           "padding": 8,
           "clip": true,
+          "layout": { "direction": "column", "gap": 8, "align": "start", "crossAlign": "start" },
           "children": [
             {
               "type": "rect",
+              "position": "absolute",
               "frame": { "x": -8, "y": -8, "w": "parent.w+16", "h": "parent.h+16" },
               "radius": 8,
               "color": "inner"
@@ -79,12 +83,40 @@
               "color": "ink"
             },
             {
-              "type": "rect",
-              "frame": { "x": "parent.w-12", "y": 26, "w": 40, "h": 36 },
-              "radius": 5,
-              "color": "accent",
-              "opacity": 0.65,
-              "layer": 1
+              "type": "group",
+              "frame": { "w": "parent.w", "h": 36 },
+              "layout": { "direction": "row", "gap": 6, "align": "center", "crossAlign": "center" },
+              "clip": true,
+              "children": [
+                {
+                  "type": "rect",
+                  "frame": { "w": 18, "h": 18 },
+                  "radius": 4,
+                  "color": "accent"
+                },
+                {
+                  "type": "rect",
+                  "frame": { "w": 18, "h": 18 },
+                  "radius": 4,
+                  "color": "ink",
+                  "opacity": 0.75
+                },
+                {
+                  "type": "rect",
+                  "frame": { "w": 18, "h": 18 },
+                  "radius": 4,
+                  "color": "accent"
+                },
+                {
+                  "position": "absolute",
+                  "type": "rect",
+                  "frame": { "x": "parent.w-12", "y": 0, "w": 40, "h": 36 },
+                  "radius": 5,
+                  "color": "accent",
+                  "opacity": 0.65,
+                  "layer": 1
+                }
+              ]
             }
           ]
         }

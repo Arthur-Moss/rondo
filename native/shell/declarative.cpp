@@ -358,7 +358,7 @@ Icon iconNamed(const std::string& name) {
   return Icon::Note;
 }
 
-void drawChildren(DeclarativeScene::Impl& s, yyjson_val* children, Rect parent);
+void drawChildren(DeclarativeScene::Impl& s, yyjson_val* children, Rect parent, yyjson_val* flow = nullptr);
 
 std::string resourcePath(DeclarativeScene::Impl& s, yyjson_val* node) {
   std::string bind = str(node, "bind");
@@ -377,6 +377,46 @@ Rect hitArea(DeclarativeScene::Impl& s, yyjson_val* node, Rect fallback) {
   if (yyjson_obj_get(area, "w")) r.w = std::max(0.f, expression(s, yyjson_obj_get(area, "w"), r.w));
   if (yyjson_obj_get(area, "h")) r.h = std::max(0.f, expression(s, yyjson_obj_get(area, "h"), r.h));
   return r;
+}
+
+float aligned(const std::string& align, float freeSpace) {
+  if (align == "center") return freeSpace / 2;
+  if (align == "end") return freeSpace;
+  return 0;
+}
+
+void applyFlow(DeclarativeScene::Impl& s, yyjson_val* spec, yyjson_val* children, Rect parent) {
+  if (!yyjson_is_obj(spec)) return;
+  bool row = str(spec, "direction", "row") == "row";
+  if (!row && str(spec, "direction", "row") != "column") return;
+  float gap = std::max(0.f, expression(s, yyjson_obj_get(spec, "gap"), 0));
+  struct Item { yyjson_val* node; Rect r; };
+  std::vector<Item> items;
+  float used = 0, cross = 0;
+  size_t i, n;
+  yyjson_val* node;
+  yyjson_arr_foreach(children, i, n, node) {
+    if (!visible(s, yyjson_obj_get(node, "visible"))) continue;
+    Rect r = layout(s, node);
+    if (str(node, "position") == "absolute") continue;
+    items.push_back({node, r});
+    used += row ? r.w : r.h;
+    cross = std::max(cross, row ? r.h : r.w);
+  }
+  if (items.empty()) return;
+  used += gap * float(items.size() - 1);
+  float cursor = aligned(str(spec, "align", "start"), (row ? parent.w : parent.h) - used);
+  float crossAt = aligned(str(spec, "crossAlign", "start"), (row ? parent.h : parent.w) - cross);
+  for (Item& item : items) {
+    if (row) {
+      item.r.x = cursor, item.r.y = crossAt;
+      cursor += item.r.w + gap;
+    } else {
+      item.r.x = crossAt, item.r.y = cursor;
+      cursor += item.r.h + gap;
+    }
+    remember(s, item.node, item.r);
+  }
 }
 
 void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
@@ -503,7 +543,7 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
         bool was = c->previous;
         c->previous = previous;
         e.c.pushOffset(dx, 0), e.c.pushAlpha(alpha);
-        drawChildren(s, yyjson_obj_get(node, "children"), childParent);
+        drawChildren(s, yyjson_obj_get(node, "children"), childParent, yyjson_obj_get(node, "layout"));
         e.c.popAlpha(), e.c.popOffset();
         c->previous = was;
       };
@@ -515,7 +555,7 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
         e.c.pushOffset(c->chapterDir * (1 - ease) * e.dpf(num(node, "transitionDistance", 16)), 0);
         e.c.pushAlpha(std::max(0.f, (ease - 0.3f) / 0.7f));
       }
-      drawChildren(s, yyjson_obj_get(node, "children"), childParent);
+      drawChildren(s, yyjson_obj_get(node, "children"), childParent, yyjson_obj_get(node, "layout"));
       if (c && transition == "chapter" && c->chapterT < 1) e.c.popAlpha(), e.c.popOffset();
     }
     e.c.popOffset();
@@ -526,9 +566,10 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
   e.c.layer(oldLayer);
 }
 
-void drawChildren(DeclarativeScene::Impl& s, yyjson_val* children, Rect parent) {
+void drawChildren(DeclarativeScene::Impl& s, yyjson_val* children, Rect parent, yyjson_val* flow) {
   Rect old = s.parent;
   s.parent = parent;
+  applyFlow(s, flow, children, parent);
   size_t i, n;
   yyjson_val* node;
   yyjson_arr_foreach(children, i, n, node) drawNode(s, node, parent);

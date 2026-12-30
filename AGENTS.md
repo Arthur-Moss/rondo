@@ -20,7 +20,7 @@
 - Интерактивный `button` проверен на Y1: отрисовка, Center, переключение состояний, фокус и колесо работают.
 - Универсальные `image` и `icon` проверены на Y1: PNG, Info, размеры, позиция, прозрачность, слои и кнопка работают.
 - Этап 4 — DONE: `image`, `icon`, `button`, `progress` и адаптивная компоновка Scene preview проверены на реальном Y1.
-- Этап 5 — IN PROGRESS: `group` и Layout preview проверены на Y1 в `f4a5c2e` / CI #21; полный Layout Engine ещё в разработке.
+- Этап 5 — IN PROGRESS: `group` и Layout preview проверены на Y1 в `f4a5c2e` / CI #21; добавлены `layout`, `gap`, `align` и `crossAlign` для flow-компоновки, требуется её проверка на Y1.
 - Локальная ветка и `origin/feature/now-playing-redesign` синхронизированы на `5efcbe3`; `ahead 0, behind 0`.
 - Перед Git-операциями проверить `git status` и `git log --graph --all`; не делать reset, rebase, merge или force-push без отдельного согласования.
 - `webbridge-scene-after-commit.json` был нетрекаемым служебным файлом; не включать его в коммиты без проверки.
