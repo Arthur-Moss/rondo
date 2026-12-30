@@ -1,12 +1,13 @@
 #include <algorithm>
+#include <cstdio>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include <yyjson.h>
 
-#include "../../shell/scene_expression.h"
-#include "../../shell/scene_flow.h"
+#include "../../native/shell/scene_expression.h"
+#include "../../native/shell/scene_flow.h"
 
 namespace {
 
@@ -19,7 +20,8 @@ struct Rect {
 struct CheckScene {
   std::string source;
   float scale = 1;
-  Rect parent;
+  Rect parent, screen, offset;
+  int errors = 0;
   std::unordered_map<std::string, float> vars;
   std::unordered_map<std::string, Rect> layouts, flowLayouts;
 };
@@ -101,11 +103,13 @@ float expression(CheckScene& s, yyjson_val* v, float fallback = 0, yyjson_val* o
   if (yyjson_is_num(v)) return float(yyjson_get_num(v));
   if (!yyjson_is_str(v)) return fallback;
   std::string text(yyjson_get_str(v), yyjson_get_len(v));
-  Rect screen{0, 0, 480 / s.scale, 360 / s.scale};
-  rondo::scene::Expression ex(text, [&](const std::string& n) { return variable(s, n, screen); });
+  rondo::scene::Expression ex(text, [&](const std::string& n) { return variable(s, n, s.screen); });
   bool ok = false;
   float out = ex.eval(&ok);
-  if (!ok) fprintf(stderr, "%s: %s: invalid expression: %s\n", s.source.c_str(), nodeName(owner).c_str(), text.c_str());
+  if (!ok) {
+    fprintf(stderr, "%s: %s: invalid expression: %s\n", s.source.c_str(), nodeName(owner).c_str(), text.c_str());
+    s.errors++;
+  }
   return ok ? out : fallback;
 }
 
@@ -158,19 +162,26 @@ void drawNode(CheckScene& s, yyjson_val* node, const Rect& screen, bool clipped)
   Rect logical = positioned != s.flowLayouts.end() ? positioned->second : layout(s, node);
   std::string type = str(node, "type");
   if (type == "text" && !yyjson_obj_get(yyjson_obj_get(node, "frame"), "h")) logical.h = std::max(logical.h, 12.f);
+  Rect global{logical.x + s.offset.x + s.parent.x, logical.y + s.offset.y + s.parent.y, logical.w, logical.h};
+  if (global.x < 0 || global.y < 0 || global.right() > s.screen.w || global.bottom() > s.screen.h) {
+    fprintf(stderr, "%s: %s: outside screen: x=%.2f y=%.2f w=%.2f h=%.2f\n",
+            s.source.c_str(), nodeName(node).c_str(), global.x, global.y, global.w, global.h);
+    s.errors++;
+  }
   if (type == "group") {
     float padding = std::max(0.f, expression(s, yyjson_obj_get(node, "padding"), 0, node));
-    Rect content{logical.x + padding, logical.y + padding,
-                 std::max(0.f, logical.w - 2 * padding), std::max(0.f, logical.h - 2 * padding)};
+    Rect content{padding, padding, std::max(0.f, logical.w - 2 * padding), std::max(0.f, logical.h - 2 * padding)};
+    Rect old = s.offset;
+    s.offset.x += global.x;
+    s.offset.y += global.y;
     drawChildren(s, yyjson_obj_get(node, "children"), content, yyjson_obj_get(node, "layout"),
                  clipped || boolean(node, "clip", false));
+    s.offset = old;
   } else if (type == "button") {
-    buttons.push_back({node, hitArea(s, node, logical)});
-  }
-  if (clipped && type != "rect" && type != "gradient" &&
-      (logical.x < 0 || logical.y < 0 || logical.right() > s.parent.w || logical.bottom() > s.parent.h) {
-    fprintf(stderr, "%s: %s: outside clipping parent: x=%.2f y=%.2f w=%.2f h=%.2f parent.w=%.2f parent.h=%.2f\n",
-            s.source.c_str(), nodeName(node).c_str(), logical.x, logical.y, logical.w, logical.h, s.parent.w, s.parent.h);
+    Rect area = hitArea(s, node, logical);
+    area.x += s.offset.x + s.parent.x;
+    area.y += s.offset.y + s.parent.y;
+    buttons.push_back({node, area});
   }
 }
 
@@ -201,7 +212,8 @@ int checkScene(const std::string& path, float scale) {
   CheckScene s;
   s.source = path + " (textScale " + std::to_string(scale) + ")";
   s.scale = scale;
-  s.parent = Rect{0, 0, 480 / scale, 360 / scale};
+  s.screen = Rect{0, 0, 480 / scale, 360 / scale};
+  s.parent = s.screen;
   yyjson_val* root = yyjson_doc_get_root(doc);
   size_t i, n;
   yyjson_val *k, *v;
@@ -214,11 +226,12 @@ int checkScene(const std::string& path, float scale) {
       if (intersects(buttons[a].r, buttons[b].r)) {
         fprintf(stderr, "%s: overlapping buttons: %s / %s\n", s.source.c_str(), nodeName(buttons[a].node).c_str(),
                 nodeName(buttons[b].node).c_str());
+        s.errors++;
       }
     }
   }
   yyjson_doc_free(doc);
-  return 0;
+  return s.errors == 0 ? 0 : 1;
 }
 
 }  // namespace

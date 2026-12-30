@@ -24,7 +24,7 @@ void applyFlow(yyjson_val* spec, yyjson_val* children, R parent, LayoutFn layout
                VisibleFn visible, ExpressionFn expression) {
   if (!yyjson_is_obj(spec)) return;
   bool row = false, column = false;
-  if (yyjson_val* direction = yyjson_obj_get(spec, "direction") {
+  if (yyjson_val* direction = yyjson_obj_get(spec, "direction")) {
     if (yyjson_is_str(direction)) {
       std::string value = yyjson_get_str(direction);
       row = value == "row";
@@ -42,7 +42,7 @@ void applyFlow(yyjson_val* spec, yyjson_val* children, R parent, LayoutFn layout
     if (!visible(node)) continue;
     R r = layout(node);
     if (yyjson_obj_get(node, "position") && yyjson_is_str(yyjson_obj_get(node, "position")) &&
-        std::string(yyjson_get_str(yyjson_obj_get(node, "position")) == "absolute") continue;
+        std::string(yyjson_get_str(yyjson_obj_get(node, "position"))) == "absolute") continue;
     items.push_back({node, r});
     used += row ? r.w : r.h;
     cross = std::max(cross, row ? r.h : r.w);
