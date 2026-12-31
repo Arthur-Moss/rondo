@@ -36,6 +36,7 @@
 - JSON `transition.on:"visible"` задаёт fade/slide; `animation` поддерживает `opacity/x/y`, duration, easing, repeat и alternate по времени кадра.
 - Пакет `Rondo/themes/<id>/theme.json` содержит `scenes.nowPlaying`; выбор сохраняется в Settings → Theme, ошибка пакета включает встроенную сцену.
 - Пример `theme-examples/aurora` содержит сцену, PNG и повторяющуюся animation; формат описан в `docs/themes.md`.
+- Тестовый пакет `theme-examples/PipBoy`: все текущие типы компонентов, scanline, фосфорная палитра, адаптивная геометрия и JSON-меню; локальный checker проходит.
 
 ## Следующие этапы
 

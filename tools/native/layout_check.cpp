@@ -251,6 +251,7 @@ int main(int argc, char** argv) {
       "native/assets/themes/layout_preview.json",
       "native/assets/themes/player_preview.json",
       "native/assets/theme-examples/aurora/now_playing.json",
+      "native/assets/theme-examples/PipBoy/now_playing.json",
   };
   if (argc > 1) scenes.assign(argv + 1, argv + argc);
   for (const std::string& scene : scenes)
