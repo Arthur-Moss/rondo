@@ -974,6 +974,7 @@
     "settings.theme.mainMenu": "Menú principal",
     "settings.theme.menuHint": "Centro: mostrar u ocultar · Sig./Ant.: mover",
     "settings.theme.menuShown": "{shown} de {total} visibles",
+    "settings.theme.nowPlayingTheme": "Tema del reproductor",
     "settings.theme.playerPreview": "Vista previa del reproductor",
     "settings.theme.scenePreview": "Vista previa de la escena",
     "settings.theme.scenePreviewHint": "Sobrescribe esta pantalla con Rondo/themes/scene_preview.json en la tarjeta",

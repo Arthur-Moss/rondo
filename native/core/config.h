@@ -16,6 +16,7 @@ struct Theme {
   std::string accent = "#1c5ccc";  // iPod blue
   std::string appearance = "light";  // light | dark
   float textScale = 1.4f;
+  std::string package;
   std::vector<MenuEntry> menu;
 };
 

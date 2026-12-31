@@ -109,6 +109,7 @@ Config loadConfig(const char* path) {
       c.theme.accent = str(t, "accent", c.theme.accent);
       c.theme.appearance = str(t, "appearance", c.theme.appearance);
       c.theme.textScale = float(num(t, "textScale", c.theme.textScale));
+      c.theme.package = str(t, "package", c.theme.package);
       yyjson_val* menu = yyjson_obj_get(t, "menu");
       size_t i, n;
       yyjson_val* e;
@@ -156,6 +157,7 @@ bool saveConfig(const char* path, const Config& c) {
   yyjson_mut_obj_add_strcpy(doc, t, "accent", c.theme.accent.c_str());
   yyjson_mut_obj_add_strcpy(doc, t, "appearance", c.theme.appearance.c_str());
   yyjson_mut_obj_add_real(doc, t, "textScale", double(c.theme.textScale));
+  yyjson_mut_obj_add_strcpy(doc, t, "package", c.theme.package.c_str());
   yyjson_mut_val* menu = yyjson_mut_obj_add_arr(doc, t, "menu");
   for (const MenuEntry& m : c.theme.menu) {
     yyjson_mut_val* e = yyjson_mut_arr_add_obj(doc, menu);

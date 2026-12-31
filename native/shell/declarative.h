@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "screens.h"
 
@@ -20,6 +21,11 @@ class SceneBindings {
   virtual int listSize(const std::string&) const { return 0; }
   virtual std::string listText(const std::string&, int, const std::string&) const { return ""; }
 };
+
+struct SceneTheme {
+  std::string id, name;
+};
+std::vector<SceneTheme> availableSceneThemes();
 
 struct SceneContext {
   Env& e;

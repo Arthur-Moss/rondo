@@ -252,6 +252,24 @@ class ThemeScreen : public ShellListScreen {
           }));
     };
     rows.push_back(size);
+    Row package;
+    package.title = tr("settings.theme.nowPlayingTheme");
+    package.trailing = tr("settings.theme.standard");
+    for (const SceneTheme& p : availableSceneThemes())
+      if (p.id == t.package) package.trailing = p.name;
+    package.tile = &tiles::nowPlaying;
+    package.chevron = true;
+    package.onSelect = [] {
+      std::vector<ChoiceScreen::Choice> choices{{tr("settings.theme.standard"), ""}};
+      for (const SceneTheme& p : availableSceneThemes()) choices.push_back({p.name, p.id});
+      g_app->push(choice(
+          tr("settings.theme.nowPlayingTheme"), choices, [] { return g_config.theme.package; },
+          [](const std::string& id) {
+            g_config.theme.package = id;
+            saveConfigNow();
+          }));
+    };
+    rows.push_back(package);
     Row menu;
     menu.title = tr("settings.theme.mainMenu");
     size_t shown = 0;

@@ -1,6 +1,7 @@
 #include "declarative.h"
 
 #include <ctype.h>
+#include <dirent.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +16,7 @@
 
 #include <yyjson.h>
 
+#include "../core/config.h"
 #include "../ui/list.h"
 #include "books.h"
 #include "scene_expression.h"
@@ -46,7 +48,7 @@ std::string upperExt(const std::string& path) {
 
 struct DeclarativeScene::Impl {
   yyjson_doc* doc = nullptr;
-  std::string id, activeSource, observed;
+  std::string id, activeSource, observed, packageObserved, packageScenePath;
   int64_t lastPoll = 0;
   std::unordered_map<std::string, std::string> palette;
   std::unordered_map<std::string, float> vars;
@@ -765,6 +767,33 @@ std::string stampKey(const std::string& path, const Stamp& s) {
   return path + "|" + std::to_string(s.sec) + "|" + std::to_string(s.nsec) + "|" + std::to_string(s.size);
 }
 
+bool safePackagePath(const std::string& path) {
+  return !path.empty() && path[0] != '/' && path.find("..") == std::string::npos && path.find('\\') == std::string::npos &&
+         path.find(':') == std::string::npos;
+}
+
+std::string packageDir(const std::string& id) {
+  if (!safePackagePath(id)) return "";
+  for (const char* root : {"/storage/sdcard0", "/storage/sdcard1"}) {
+    std::string dir = std::string(root) + "/Rondo/themes/" + id;
+    if (stampOf(dir + "/theme.json").exists) return dir;
+  }
+  return "";
+}
+
+std::string packageScene(const std::string& dir, const std::string& sceneId, std::string* name = nullptr) {
+  yyjson_doc* doc = yyjson_read_file((dir + "/theme.json").c_str(), 0, nullptr, nullptr);
+  yyjson_val* root = doc ? yyjson_doc_get_root(doc) : nullptr;
+  yyjson_val* version = yyjson_obj_get(root, "version");
+  yyjson_val* scene = yyjson_obj_get(yyjson_obj_get(root, "scenes"), sceneId.c_str());
+  std::string file = yyjson_is_str(scene) ? yyjson_get_str(scene) : "";
+  if (name && yyjson_is_str(yyjson_obj_get(root, "name"))) *name = yyjson_get_str(yyjson_obj_get(root, "name"));
+  bool valid = yyjson_is_obj(root) && yyjson_is_num(version) && yyjson_get_num(version) == 1 && safePackagePath(file);
+  if (valid) valid = stampOf(dir + "/" + file).exists;
+  yyjson_doc_free(doc);
+  return valid ? dir + "/" + file : "";
+}
+
 }  // namespace
 
 bool PlaybackSceneBindings::flag(const std::string& name) const {
@@ -875,6 +904,28 @@ std::string PlaybackSceneBindings::text(const std::string& bind) const {
   return "";
 }
 
+std::vector<SceneTheme> availableSceneThemes() {
+  std::vector<SceneTheme> out;
+  std::unordered_set<std::string> seen;
+  for (const char* root : {"/storage/sdcard0", "/storage/sdcard1"}) {
+    std::string base = std::string(root) + "/Rondo/themes";
+    DIR* dir = opendir(base.c_str());
+    if (!dir) continue;
+    while (dirent* entry = readdir(dir)) {
+      std::string id = entry->d_name;
+      if (id.empty() || id[0] == '.' || seen.count(id)) continue;
+      std::string path = base + "/" + id, name = id;
+      if (!packageScene(path, "nowPlaying", &name).empty()) {
+        out.push_back({id, name});
+        seen.insert(id);
+      }
+    }
+    closedir(dir);
+  }
+  std::sort(out.begin(), out.end(), [](const SceneTheme& a, const SceneTheme& b) { return a.name < b.name; });
+  return out;
+}
+
 DeclarativeScene::DeclarativeScene(std::string id) : impl_(std::make_unique<Impl>()) {
   impl_->id = std::move(id);
 }
@@ -905,9 +956,21 @@ bool DeclarativeScene::refresh(const std::string& assetsDir, int64_t now, bool f
   const std::string file = s.id + ".json";
   const std::string bundled = assetsDir + "/themes/" + file;
   std::string candidate = bundled;
-  for (const char* root : {"/storage/sdcard0", "/storage/sdcard1"}) {
-    std::string path = std::string(root) + "/Rondo/themes/" + file;
-    if (stampOf(path).exists) { candidate = path; break; }
+  if (s.id == "now_playing" && !g_config.theme.package.empty()) {
+    std::string dir = packageDir(g_config.theme.package);
+    Stamp manifest = stampOf(dir + "/theme.json");
+    std::string key = stampKey(dir, manifest);
+    if (key != s.packageObserved) {
+      s.packageObserved = key;
+      s.packageScenePath = dir.empty() ? "" : packageScene(dir, "nowPlaying");
+      if (s.packageScenePath.empty()) fprintf(stderr, "rondo: invalid theme package %s; using the bundled scene\n", g_config.theme.package.c_str());
+    }
+    if (!s.packageScenePath.empty()) candidate = s.packageScenePath;
+  } else {
+    for (const char* root : {"/storage/sdcard0", "/storage/sdcard1"}) {
+      std::string path = std::string(root) + "/Rondo/themes/" + file;
+      if (stampOf(path).exists) { candidate = path; break; }
+    }
   }
   Stamp stamp = stampOf(candidate);
   std::string key = stampKey(candidate, stamp);

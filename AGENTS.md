@@ -23,6 +23,7 @@
 - Управление Player preview использует общий `NowPlayingScreen` (CI #35); `list` на `WheelList` — IMPLEMENTED.
 - Контрольная проверка 1 пройдена на реальном Y1: `43f0f4a`, CI #37; управление, `list` и меню долгого ОК подтверждены.
 - JSON-переходы `visible` и animations `opacity/x/y` — IMPLEMENTED; локальный `layout_check` проходит.
+- Пакеты `Rondo/themes/<id>/theme.json`, выбор Now Playing theme в Settings и fallback — IMPLEMENTED.
 - Фактические результаты, ошибки и ближайшие этапы — в `NOTES.md`.
 - `webbridge-scene-after-commit.json` — служебный файл; не включать его в коммиты без отдельной проверки.
 
