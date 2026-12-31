@@ -167,7 +167,7 @@ void drawNode(CheckScene& s, yyjson_val* node, const Rect& screen, bool clipped)
   Rect logical = positioned != s.flowLayouts.end() ? positioned->second : layout(s, node);
   std::string type = str(node, "type");
   Rect global{logical.x + s.offset.x + s.parent.x, logical.y + s.offset.y + s.parent.y, logical.w, logical.h};
-  if ((type == "button" || type == "text") &&
+  if ((type == "button" || type == "text" || type == "list") &&
       (global.x < 0 || global.y < 0 || global.right() > s.screen.w || global.bottom() > s.screen.h)) {
     fprintf(stderr, "%s: %s: outside screen: x=%.2f y=%.2f w=%.2f h=%.2f\n",
             s.source.c_str(), nodeName(node).c_str(), global.x, global.y, global.w, global.h);
@@ -187,7 +187,7 @@ void drawNode(CheckScene& s, yyjson_val* node, const Rect& screen, bool clipped)
     area.x += s.offset.x + s.parent.x;
     area.y += s.offset.y + s.parent.y;
     areas.push_back({node, area});
-  } else if (type == "text" && !boolean(node, "autoWidth", false)) {
+  } else if (type == "list" || (type == "text" && !boolean(node, "autoWidth", false))) {
     areas.push_back({node, global});
   }
 }

@@ -15,6 +15,7 @@
 
 #include <yyjson.h>
 
+#include "../ui/list.h"
 #include "books.h"
 #include "scene_expression.h"
 #include "scene_flow.h"
@@ -55,7 +56,10 @@ struct DeclarativeScene::Impl {
   PlaybackSceneContext* playback = nullptr;
   std::unordered_map<yyjson_val*, Rect> flowLayouts;
   std::unordered_set<std::string> reported;
-  std::vector<std::string> actions;
+  struct ActionTarget { yyjson_val* node; std::string name; };
+  struct ListState { rondo::ui::WheelList wheel; };
+  std::vector<ActionTarget> actions;
+  std::unordered_map<yyjson_val*, ListState> lists;
   int focus = 0;
 
   ~Impl() { if (doc) yyjson_doc_free(doc); }
@@ -318,6 +322,34 @@ void applyFlow(DeclarativeScene::Impl& s, yyjson_val* spec, yyjson_val* children
                           [&](yyjson_val* v, float fallback, yyjson_val* owner) { return expression(s, v, fallback, owner); });
 }
 
+int listCount(DeclarativeScene::Impl& s, yyjson_val* node) {
+  std::string bind = str(node, "bind");
+  if (!bind.empty()) return s.context->bindings ? std::max(0, s.context->bindings->listSize(bind)) : 0;
+  return int(std::min<size_t>(yyjson_arr_size(yyjson_obj_get(node, "items")), 512));
+}
+
+yyjson_val* listItem(yyjson_val* node, int index) {
+  return yyjson_arr_get(yyjson_obj_get(node, "items"), size_t(index));
+}
+
+std::string listText(DeclarativeScene::Impl& s, yyjson_val* node, int index, const std::string& field) {
+  std::string bind = str(node, "bind");
+  if (!bind.empty()) return s.context->bindings ? s.context->bindings->listText(bind, index, field) : "";
+  yyjson_val* item = listItem(node, index);
+  if (field == "title") {
+    std::string textBind = str(item, "bind");
+    if (!textBind.empty()) return textValue(s, textBind, item);
+    return str(item, "text", str(item, "title"));
+  }
+  return str(item, field.c_str());
+}
+
+std::string listAction(DeclarativeScene::Impl& s, yyjson_val* node, int index) {
+  if (!str(node, "bind").empty()) return str(node, "action");
+  std::string action = str(listItem(node, index), "action");
+  return action.empty() ? str(node, "action") : action;
+}
+
 void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
   (void)screen;
   if (!visible(s, yyjson_obj_get(node, "visible"))) return;
@@ -366,8 +398,11 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
       if (const Texture* tx = e.covers.get(path, std::max(1, int(r.w)), std::max(1, int(r.h)), 0, e.now, &a))
         e.c.image(*tx, r, {0, 0, 1, 1}, e.dpf(num(node, "radius", 0)), withAlpha(0xffffffff, a));
   } else if (type == "button") {
-    int index = int(s.actions.size());
-    s.actions.push_back(str(node, "action"));
+    int index = -1;
+    if (boolean(node, "focusable", !s.playback)) {
+      index = int(s.actions.size());
+      s.actions.push_back({node, str(node, "action")});
+    }
     bool focused = index == s.focus;
     bool active = dataBool(s, str(node, "activeBind"));
     Color background = colorOf(s, yyjson_obj_get(node, "background"), 0x2dffffff);
@@ -406,6 +441,47 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
       Label text = label(e, value, num(node, "fontSize", 12), boolean(node, "bold", false), available);
       drawLabel(e, text, textX + (available - text.w) / 2, r.y + (r.h - text.h) / 2, ink);
     }
+  } else if (type == "list") {
+    int count = listCount(s, node);
+    auto& state = s.lists[node];
+    float rowH = e.dpf(std::max(12.f, num(node, "rowHeight", 36)));
+    state.wheel.configure(count, rowH, r.h);
+    int actionIndex = -1;
+    if (count > 0) {
+      actionIndex = int(s.actions.size());
+      s.actions.push_back({node, str(node, "action")});
+    }
+    bool focused = actionIndex == s.focus;
+    float pad = e.dpf(num(node, "paddingX", 10));
+    e.c.pushClip(r);
+    for (int i = state.wheel.first(); i <= state.wheel.last(); i++) {
+      Rect row{r.x, r.y + i * rowH - state.wheel.scroll(), r.w, rowH};
+      bool selected = i == state.wheel.selected();
+      Color ink = colorOf(s, yyjson_obj_get(node, "color"));
+      if (selected && focused) {
+        e.c.shape(row, e.dpf(num(node, "radius", 5)), colorOf(s, yyjson_obj_get(node, "focusBackground")));
+        ink = colorOf(s, yyjson_obj_get(node, "focusColor"), 0xff11151b);
+      }
+      std::string icon = listText(s, node, i, "icon");
+      float x = row.x + pad, available = std::max(0.f, row.w - 2 * pad);
+      if (!icon.empty()) {
+        float size = std::min(e.dpf(16), rowH - e.dpf(8));
+        e.icons.draw(e.c, iconNamed(icon), {x, row.y + (rowH - size) / 2, size, size}, ink);
+        x += size + e.dpf(9), available -= size + e.dpf(9);
+      }
+      Label title = label(e, listText(s, node, i, "title"), num(node, "fontSize", 12), selected, available);
+      std::string subtitle = listText(s, node, i, "subtitle");
+      Label second = subtitle.empty() ? Label{} : label(e, subtitle, num(node, "subtitleSize", 10), false, available);
+      float y = row.y + (rowH - title.h - second.h) / 2;
+      drawLabel(e, title, x, y, ink);
+      if (second.run) drawLabel(e, second, x, y + title.h, withAlpha(ink, 0.72f));
+    }
+    if (count * rowH > r.h && count > 0) {
+      float barH = r.h * r.h / (count * rowH);
+      float barY = r.y + (r.h - barH) * state.wheel.scroll() / std::max(1.f, count * rowH - r.h);
+      e.c.shape({r.right() - e.dpf(3), barY, e.dpf(2), barH}, e.dpf(1), colorOf(s, yyjson_obj_get(node, "color")));
+    }
+    e.c.popClip();
   } else if (type == "artwork" && s.playback) {
     const PlaybackSceneContext& c = *s.playback;
     float radius = e.dpf(num(node, "radius", 0));
@@ -514,7 +590,7 @@ bool validateNodes(yyjson_val* nodes, int depth, int* count, const std::string& 
       return false;
     }
     std::string type = str(node, "type");
-    static const char* const types[] = {"rect", "gradient", "text", "statusIcons", "icon", "image", "button", "artwork", "progress", "group"};
+    static const char* const types[] = {"rect", "gradient", "text", "statusIcons", "icon", "image", "button", "list", "artwork", "progress", "group"};
     bool known = false;
     for (const char* t : types) known |= type == t;
     if (!known) {
@@ -539,6 +615,29 @@ bool validateNodes(yyjson_val* nodes, int depth, int* count, const std::string& 
       if (yyjson_obj_get(node, "states") && !yyjson_is_obj(yyjson_obj_get(node, "states"))) {
         sceneError(path, node, "states must be an object");
         return false;
+      }
+    }
+    if (type == "list") {
+      yyjson_val* items = yyjson_obj_get(node, "items");
+      if (items && !yyjson_is_arr(items)) {
+        sceneError(path, node, "list items must be an array");
+        return false;
+      }
+      if (!items && !yyjson_is_str(yyjson_obj_get(node, "bind"))) {
+        sceneError(path, node, "list requires items or a string bind");
+        return false;
+      }
+      size_t j, m;
+      yyjson_val* item;
+      yyjson_arr_foreach(items, j, m, item) {
+        if (!yyjson_is_obj(item)) {
+          sceneError(path, node, "list item is not an object");
+          return false;
+        }
+        if (yyjson_obj_get(item, "action") && !yyjson_is_str(yyjson_obj_get(item, "action"))) {
+          sceneError(path, item, "list item action must be a string");
+          return false;
+        }
       }
     }
     if (type == "group" && !validateNodes(yyjson_obj_get(node, "children"), depth + 1, count, path)) return false;
@@ -620,6 +719,19 @@ bool PlaybackSceneBindings::flag(const std::string& name) const {
 }
 
 float PlaybackSceneBindings::number(const std::string& name) const { return flag(name) ? 1.f : 0.f; }
+
+int PlaybackSceneBindings::listSize(const std::string& name) const {
+  if (name != "queue" || !context_.state) return 0;
+  return std::max(0, std::min<int>(context_.state->count, int(g_player.queue().size())));
+}
+
+std::string PlaybackSceneBindings::listText(const std::string& name, int index, const std::string& field) const {
+  if (name != "queue" || index < 0 || index >= listSize(name)) return "";
+  SongInfo song = songInfo(g_player.queue()[size_t(index)]);
+  if (field == "title" || field == "text") return song.title;
+  if (field == "subtitle") return firstAndRest(song.subtitle).first;
+  return "";
+}
 
 std::string PlaybackSceneBindings::text(const std::string& bind) const {
   const PlaybackSceneContext& c = context_;
@@ -714,7 +826,7 @@ bool DeclarativeScene::refresh(const std::string& assetsDir, int64_t now, bool f
   if (s.doc) yyjson_doc_free(s.doc);
   s.doc = next, s.activeSource = source;
   s.palette.clear(), s.vars.clear();
-  s.reported.clear();
+  s.reported.clear(), s.lists.clear();
   yyjson_val* root = yyjson_doc_get_root(s.doc);
   size_t i, n;
   yyjson_val *k, *v;
@@ -743,25 +855,38 @@ void DeclarativeScene::draw(SceneContext& context, PlaybackSceneContext* playbac
   size_t i, n;
   yyjson_val* node;
   yyjson_arr_foreach(yyjson_obj_get(root, "components"), i, n, node) drawNode(s, node, screen);
-  if (playback) s.focus = -1;
-  else if (s.focus >= int(s.actions.size())) s.focus = 0;
+  if (s.focus < 0 || s.focus >= int(s.actions.size())) s.focus = 0;
   context.e.c.layer(0);
   s.context = nullptr;
   s.playback = nullptr;
 }
 
 bool DeclarativeScene::handleAction(Action action, int steps, const std::function<bool(const std::string&)>& handler) {
+  return handleAction(action, steps, [&](const std::string& name, int) { return handler && handler(name); });
+}
+
+bool DeclarativeScene::handleAction(Action action, int steps, const std::function<bool(const std::string&, int)>& handler) {
   Impl& s = *impl_;
   if (s.actions.empty()) return false;
-  if (s.focus >= int(s.actions.size())) s.focus = 0;
+  if (s.focus < 0 || s.focus >= int(s.actions.size())) s.focus = 0;
+  Impl::ActionTarget& target = s.actions[size_t(s.focus)];
+  bool isList = str(target.node, "type") == "list";
   if (action == Action::Up || action == Action::Down) {
     int direction = action == Action::Down ? 1 : -1;
+    if (isList) {
+      s.lists[target.node].wheel.move(direction * steps);
+      return true;
+    }
     s.focus = std::clamp(s.focus + direction * steps, 0, int(s.actions.size()) - 1);
     return true;
   }
   if (action != Action::Select || !handler) return false;
-  const std::string& name = s.actions[size_t(s.focus)];
-  return !name.empty() && handler(name);
+  if (isList) {
+    int index = s.lists[target.node].wheel.selected();
+    std::string name = listAction(s, target.node, index);
+    return !name.empty() && handler(name, index);
+  }
+  return !target.name.empty() && handler(target.name, -1);
 }
 
 }  // namespace rondo::shell

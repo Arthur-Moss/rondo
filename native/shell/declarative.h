@@ -17,6 +17,8 @@ class SceneBindings {
   virtual std::string text(const std::string&) const { return ""; }
   virtual bool flag(const std::string&) const { return false; }
   virtual float number(const std::string&) const { return 0; }
+  virtual int listSize(const std::string&) const { return 0; }
+  virtual std::string listText(const std::string&, int, const std::string&) const { return ""; }
 };
 
 struct SceneContext {
@@ -33,6 +35,8 @@ class PlaybackSceneBindings final : public SceneBindings {
   std::string text(const std::string& name) const override;
   bool flag(const std::string& name) const override;
   float number(const std::string& name) const override;
+  int listSize(const std::string& name) const override;
+  std::string listText(const std::string& name, int index, const std::string& field) const override;
 
  private:
   const PlaybackSceneContext& context_;
@@ -76,6 +80,7 @@ class DeclarativeScene {
   void draw(SceneContext& context);
   void draw(PlaybackSceneContext& context);
   bool handleAction(Action action, int steps, const std::function<bool(const std::string&)>& handler);
+  bool handleAction(Action action, int steps, const std::function<bool(const std::string&, int)>& handler);
 
   struct Impl;
  private:
