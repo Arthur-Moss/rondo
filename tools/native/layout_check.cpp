@@ -128,6 +128,10 @@ Rect layout(CheckScene& s, yyjson_val* node) {
   r.w = std::max(0.f, expression(s, yyjson_obj_get(f, "w"), 0, node));
   save();
   r.h = std::max(0.f, expression(s, yyjson_obj_get(f, "h"), 0, node));
+  if (str(node, "type") == "text" && !yyjson_obj_get(f, "h")) {
+    int lines = std::max(1, int(num(node, "maxLines", 1)));
+    r.h = num(node, "fontSize", 12) * 1.2f * lines + 2 * num(node, "paddingY", 0);
+  }
   save();
   if (yyjson_obj_get(f, "x")) r.x = expression(s, yyjson_obj_get(f, "x"), 0, node);
   else if (yyjson_obj_get(f, "right")) r.x = expression(s, yyjson_obj_get(f, "right"), 0, node) - r.w;
@@ -162,7 +166,6 @@ void drawNode(CheckScene& s, yyjson_val* node, const Rect& screen, bool clipped)
   auto positioned = s.flowLayouts.find(node);
   Rect logical = positioned != s.flowLayouts.end() ? positioned->second : layout(s, node);
   std::string type = str(node, "type");
-  if (type == "text" && !yyjson_obj_get(yyjson_obj_get(node, "frame"), "h")) logical.h = std::max(logical.h, 12.f);
   Rect global{logical.x + s.offset.x + s.parent.x, logical.y + s.offset.y + s.parent.y, logical.w, logical.h};
   if ((type == "button" || type == "text") &&
       (global.x < 0 || global.y < 0 || global.right() > s.screen.w || global.bottom() > s.screen.h)) {
