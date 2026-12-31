@@ -16,12 +16,12 @@
 - На реальном Y1 подтверждены загрузка внешней сцены и применение изменений размера шрифта без пересборки.
 - `SceneContext` отделяет базовую отрисовку от playback; `SceneBindings` передаёт текст, флаги и числа, а `PlaybackSceneBindings` сохраняет привязки Now Playing.
 - Последняя подтверждённая веха — commit `f4a5c2e`, CI `Native Y1 build` #21: перемещение и вложенность групп, padding, clipping, ввод и Now Playing проверены на реальном Y1.
-- Player preview реализован в `50aaf09` (CI #24) и ожидает проверки на реальном Y1.
+- Player preview и его управление проверены на реальном Y1 в контрольной проверке 1 (`43f0f4a`, CI #37).
 - Этап 5 — IN PROGRESS: `drawNode` сохраняет позиции `applyFlow`, пересечение hitArea shuffle/repeat исправлено; требуется проверка на Y1.
 - Лог ошибок сцены — IMPLEMENTED: элемент и причина выводятся для JSON, типов и expressions; затем проверка расположения на ПК в CI.
 - Проверка расположения — IMPLEMENTED: `scene_expression` и `scene_flow` общие для Runtime и PC-checker при всех textScale; CI #34 подтвердил проверку текстов и кнопок, ARM-сборку и упаковку.
 - Управление Player preview использует общий `NowPlayingScreen` (CI #35); `list` на `WheelList` — IMPLEMENTED.
-- Меню долгого ОК Player preview описано списком `playbackMenu` в JSON и использует действия Now Playing; требуется контрольная проверка 1 на Y1.
+- Контрольная проверка 1 пройдена на реальном Y1: `43f0f4a`, CI #37; управление, `list` и меню долгого ОК подтверждены.
 - Фактические результаты, ошибки и ближайшие этапы — в `NOTES.md`.
 - `webbridge-scene-after-commit.json` — служебный файл; не включать его в коммиты без отдельной проверки.
 
@@ -47,7 +47,7 @@ bash tools/native/bundle.sh <ed25519-private-key.pem>
 bash firmware/build.sh <bundle.rondo> <output.zip>
 ```
 
-Локальная ARM-сборка на этом Windows-ПК не подтверждена; не выдавать её за работающую без проверки. Подробности — `docs/building.md`.
+Локальная ARM-сборка на этом Windows-ПК не подтверждена; не выдавать её за работающую без проверки. Подробности — `docs/building.md`. Локальный `layout_check` собирается LLVM-MinGW с `-static` и yyjson 0.12.0 в `native/build/yyjson-src`; ARM-сборка остаётся в CI.
 
 ## Правила работы
 
