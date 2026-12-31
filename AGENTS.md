@@ -25,6 +25,7 @@
 - JSON-переходы `visible` и animations `opacity/x/y` — IMPLEMENTED; локальный `layout_check` проходит.
 - Пакеты `Rondo/themes/<id>/theme.json`, выбор Now Playing theme в Settings и fallback — IMPLEMENTED.
 - Тема-пример Aurora и формат `docs/themes.md` — IMPLEMENTED; локальный checker проверяет её при textScale 1.25/1.4/1.55.
+- PC PNG-превью 480×360 — IMPLEMENTED: `tools/native/scene_preview.cpp` и общий `scene_check.h`; CI публикует `scene-previews`.
 - Фактические результаты, ошибки и ближайшие этапы — в `NOTES.md`.
 - `webbridge-scene-after-commit.json` — служебный файл; не включать его в коммиты без отдельной проверки.
 

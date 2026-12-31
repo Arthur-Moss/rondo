@@ -61,3 +61,11 @@ Rondo/themes/aurora/
 ```
 
 `transition.on` может быть `visible`; строки `track` и `chapter` сохраняют существующие переходы групп. `animation.property`: `opacity`, `x`, `y`. Easing: `linear`, `easeOutCubic`, `easeInOutCubic`. Время указывается в миллисекундах.
+
+## PNG-превью на ПК
+
+```bash
+scene_preview <scene.json> <output.png> [textScale]
+```
+
+Результат — изображение 480×360 на основе общего расчёта `scene_check.h`. Предпросмотр использует bitmap-текст и обозначения вместо декодирования PNG-ресурсов и artwork.

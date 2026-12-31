@@ -37,7 +37,8 @@
 - Пакет `Rondo/themes/<id>/theme.json` содержит `scenes.nowPlaying`; выбор сохраняется в Settings → Theme, ошибка пакета включает встроенную сцену.
 - Пример `theme-examples/aurora` содержит сцену, PNG и повторяющуюся animation; формат описан в `docs/themes.md`.
 - Тестовый пакет `theme-examples/PipBoy`: все текущие типы компонентов, scanline, фосфорная палитра, адаптивная геометрия и JSON-меню; локальный checker проходит.
+- PC `scene_preview` создаёт PNG 480×360 через общий `scene_check.h`; текст bitmap, PNG-ресурсы и artwork пока placeholder. Превью выявило и помогло исправить прямую ссылку PipBoy на ещё не рассчитанный `deck.y`.
 
 ## Следующие этапы
 
-1. PNG-превью и визуальный редактор — после v1.
+1. Визуальный Theme Studio: canvas, дерево компонентов и редактор свойств.

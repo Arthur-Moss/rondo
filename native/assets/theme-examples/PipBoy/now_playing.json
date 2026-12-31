@@ -91,6 +91,13 @@
     },
     { "type": "rect", "layer": 3, "frame": { "x": "margin", "y": 28, "w": "screen.w-2*margin", "h": 1 }, "color": "line" },
     {
+      "id": "deck",
+      "type": "rect",
+      "layer": 2,
+      "frame": { "x": 2, "y": "screen.h-deckH", "w": "screen.w-4", "h": "deckH-2" },
+      "color": "panel"
+    },
+    {
       "type": "rect",
       "layer": 1,
       "frame": { "x": "artwork.x-3", "y": "artwork.y-3", "w": "artwork.w+6", "h": "artwork.h+6" },
@@ -249,13 +256,6 @@
         "focused": { "borderColor": "phosphor" },
         "active": { "background": "green", "color": "black" }
       }
-    },
-    {
-      "id": "deck",
-      "type": "rect",
-      "layer": 2,
-      "frame": { "x": 2, "y": "screen.h-deckH", "w": "screen.w-4", "h": "deckH-2" },
-      "color": "panel"
     },
     { "type": "rect", "layer": 3, "frame": { "x": "margin", "y": "deck.y", "w": "screen.w-2*margin", "h": 1 }, "color": "green" },
     {
