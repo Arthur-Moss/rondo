@@ -60,6 +60,10 @@ struct DeclarativeScene::Impl {
   struct ListState { rondo::ui::WheelList wheel; };
   std::vector<ActionTarget> actions;
   std::unordered_map<yyjson_val*, ListState> lists;
+  struct VisibilityMotion { bool initialized = false, target = false; int64_t started = 0; };
+  std::unordered_map<yyjson_val*, VisibilityMotion> visibilityMotions;
+  std::unordered_map<yyjson_val*, int64_t> animations;
+  bool inputEnabled = true;
   int focus = 0;
 
   ~Impl() { if (doc) yyjson_doc_free(doc); }
@@ -350,14 +354,61 @@ std::string listAction(DeclarativeScene::Impl& s, yyjson_val* node, int index) {
   return action.empty() ? str(node, "action") : action;
 }
 
+float motionEase(yyjson_val* spec, float t) {
+  std::string name = str(spec, "easing", "easeOutCubic");
+  t = rondo::ui::clamp01(t);
+  if (name == "linear") return t;
+  if (name == "easeInOutCubic") return rondo::ui::easeInOutCubic(t);
+  return rondo::ui::easeOutCubic(t);
+}
+
 void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
   (void)screen;
-  if (!visible(s, yyjson_obj_get(node, "visible"))) return;
   Env& e = s.context->e;
+  bool show = visible(s, yyjson_obj_get(node, "visible"));
+  yyjson_val* transition = yyjson_obj_get(node, "transition");
+  bool visibilityTransition = yyjson_is_obj(transition) && str(transition, "on") == "visible";
+  int alphaPops = 0, offsetPops = 0;
+  bool oldInput = s.inputEnabled;
+  if (visibilityTransition) {
+    auto& motion = s.visibilityMotions[node];
+    if (!motion.initialized) {
+      motion = {true, show, e.now - int64_t(num(transition, "duration", 200)) * kMs};
+    }
+    if (motion.target != show) motion.target = show, motion.started = e.now;
+    int64_t duration = std::max(1, int(num(transition, "duration", 200))) * kMs;
+    float t = rondo::ui::clamp01(float(e.now - motion.started) / float(duration));
+    if (!show && t >= 1) return;
+    float eased = motionEase(transition, t);
+    float amount = show ? eased : 1 - eased;
+    if (boolean(transition, "fade", true)) e.c.pushAlpha(amount), alphaPops++;
+    float distance = e.dpf(num(transition, "distance", 0)) * (show ? 1 - eased : eased);
+    if (distance) {
+      if (str(transition, "axis", "y") == "x") e.c.pushOffset(distance, 0);
+      else e.c.pushOffset(0, distance);
+      offsetPops++;
+    }
+    if (!show) s.inputEnabled = false;
+  } else if (!show) return;
   int oldLayer = e.c.currentLayer();
   if (yyjson_obj_get(node, "layer")) e.c.layer(int(num(node, "layer", oldLayer)));
   yyjson_val* opacity = yyjson_obj_get(node, "opacity");
-  if (yyjson_is_num(opacity)) e.c.pushAlpha(float(yyjson_get_num(opacity)));
+  if (yyjson_is_num(opacity)) e.c.pushAlpha(float(yyjson_get_num(opacity))), alphaPops++;
+  if (yyjson_val* animation = yyjson_obj_get(node, "animation"); yyjson_is_obj(animation)) {
+    int64_t started = s.animations.emplace(node, e.now).first->second;
+    float duration = std::max(1.f, num(animation, "duration", 300));
+    float elapsed = std::max<int64_t>(0, e.now - started) / float(kMs);
+    float t = boolean(animation, "repeat", false) ? fmodf(elapsed, duration) / duration : rondo::ui::clamp01(elapsed / duration);
+    if (boolean(animation, "alternate", false)) {
+      t *= 2;
+      if (t > 1) t = 2 - t;
+    }
+    float value = num(animation, "from", 0) + (num(animation, "to", 1) - num(animation, "from", 0)) * motionEase(animation, t);
+    std::string property = str(animation, "property", "opacity");
+    if (property == "opacity") e.c.pushAlpha(std::clamp(value, 0.f, 1.f)), alphaPops++;
+    else if (property == "x") e.c.pushOffset(e.dpf(value), 0), offsetPops++;
+    else if (property == "y") e.c.pushOffset(0, e.dpf(value)), offsetPops++;
+  }
   std::string type = str(node, "type");
   auto positioned = s.flowLayouts.find(node);
   Rect logical = positioned != s.flowLayouts.end() ? positioned->second : layout(s, node);
@@ -399,7 +450,7 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
         e.c.image(*tx, r, {0, 0, 1, 1}, e.dpf(num(node, "radius", 0)), withAlpha(0xffffffff, a));
   } else if (type == "button") {
     int index = -1;
-    if (boolean(node, "focusable", !s.playback)) {
+    if (s.inputEnabled && boolean(node, "focusable", !s.playback)) {
       index = int(s.actions.size());
       s.actions.push_back({node, str(node, "action")});
     }
@@ -447,7 +498,7 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
     float rowH = e.dpf(std::max(12.f, num(node, "rowHeight", 36)));
     state.wheel.configure(count, rowH, r.h);
     int actionIndex = -1;
-    if (count > 0) {
+    if (s.inputEnabled && count > 0) {
       actionIndex = int(s.actions.size());
       s.actions.push_back({node, str(node, "action")});
     }
@@ -555,8 +606,10 @@ void drawNode(DeclarativeScene::Impl& s, yyjson_val* node, const Rect& screen) {
     if (boolean(node, "clip", false)) e.c.popClip();
     e.c.popOffset();
   }
-  if (yyjson_is_num(opacity)) e.c.popAlpha();
+  while (offsetPops-- > 0) e.c.popOffset();
+  while (alphaPops-- > 0) e.c.popAlpha();
   e.c.layer(oldLayer);
+  s.inputEnabled = oldInput;
 }
 
 void drawChildren(DeclarativeScene::Impl& s, yyjson_val* children, Rect parent, yyjson_val* flow) {
@@ -600,6 +653,19 @@ bool validateNodes(yyjson_val* nodes, int depth, int* count, const std::string& 
     if (yyjson_val* f = yyjson_obj_get(node, "frame")) {
       if (!yyjson_is_obj(f)) {
         sceneError(path, node, "frame must be an object");
+        return false;
+      }
+    }
+    if (yyjson_obj_get(node, "transition") && !yyjson_is_str(yyjson_obj_get(node, "transition")) &&
+        !yyjson_is_obj(yyjson_obj_get(node, "transition"))) {
+      sceneError(path, node, "transition must be a string or an object");
+      return false;
+    }
+    if (yyjson_obj_get(node, "animation")) {
+      yyjson_val* animation = yyjson_obj_get(node, "animation");
+      std::string property = str(animation, "property", "opacity");
+      if (!yyjson_is_obj(animation) || (property != "opacity" && property != "x" && property != "y")) {
+        sceneError(path, node, "animation property must be opacity, x or y");
         return false;
       }
     }
@@ -817,6 +883,19 @@ bool DeclarativeScene::valid() const { return impl_->doc != nullptr; }
 bool DeclarativeScene::hasMenu() const {
   return impl_->doc && yyjson_is_str(yyjson_obj_get(yyjson_doc_get_root(impl_->doc), "menu"));
 }
+bool DeclarativeScene::animating(int64_t now) const {
+  const Impl& s = *impl_;
+  for (const auto& [node, motion] : s.visibilityMotions) {
+    int64_t duration = std::max(1, int(num(yyjson_obj_get(node, "transition"), "duration", 200))) * kMs;
+    if (now < motion.started + duration) return true;
+  }
+  for (const auto& [node, started] : s.animations) {
+    yyjson_val* animation = yyjson_obj_get(node, "animation");
+    if (boolean(animation, "repeat", false)) return true;
+    if (now < started + int64_t(std::max(1.f, num(animation, "duration", 300)) * kMs)) return true;
+  }
+  return false;
+}
 std::string DeclarativeScene::source() const { return impl_->activeSource; }
 
 bool DeclarativeScene::refresh(const std::string& assetsDir, int64_t now, bool force) {
@@ -848,6 +927,7 @@ bool DeclarativeScene::refresh(const std::string& assetsDir, int64_t now, bool f
   s.doc = next, s.activeSource = source;
   s.palette.clear(), s.vars.clear();
   s.reported.clear(), s.lists.clear();
+  s.visibilityMotions.clear(), s.animations.clear();
   yyjson_val* root = yyjson_doc_get_root(s.doc);
   size_t i, n;
   yyjson_val *k, *v;
@@ -869,6 +949,7 @@ void DeclarativeScene::draw(SceneContext& context, PlaybackSceneContext* playbac
   s.layouts.clear();
   s.flowLayouts.clear();
   s.actions.clear();
+  s.inputEnabled = true;
   float scale = context.e.p.scale;
   Rect screen{0, 0, context.width / scale, context.height / scale};
   s.parent = screen;

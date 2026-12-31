@@ -349,6 +349,7 @@
       "type": "group",
       "layer": 8,
       "visible": "menuOpen",
+      "transition": { "on": "visible", "duration": 180, "distance": 12, "axis": "y", "easing": "easeOutCubic" },
       "frame": { "x": 0, "y": 0, "w": "screen.w", "h": "screen.h" },
       "children": [
         {
@@ -368,6 +369,7 @@
           "type": "list",
           "frame": { "x": "menuPanel.x+5", "y": "menuPanel.y+5", "w": 214, "h": 180 },
           "rowHeight": 34,
+          "animation": { "property": "opacity", "from": 0, "to": 1, "duration": 240, "easing": "easeOutCubic" },
           "fontSize": 12,
           "color": "ink",
           "focusBackground": "ink",

@@ -22,6 +22,7 @@
 - Проверка расположения — IMPLEMENTED: `scene_expression` и `scene_flow` общие для Runtime и PC-checker при всех textScale; CI #34 подтвердил проверку текстов и кнопок, ARM-сборку и упаковку.
 - Управление Player preview использует общий `NowPlayingScreen` (CI #35); `list` на `WheelList` — IMPLEMENTED.
 - Контрольная проверка 1 пройдена на реальном Y1: `43f0f4a`, CI #37; управление, `list` и меню долгого ОК подтверждены.
+- JSON-переходы `visible` и animations `opacity/x/y` — IMPLEMENTED; локальный `layout_check` проходит.
 - Фактические результаты, ошибки и ближайшие этапы — в `NOTES.md`.
 - `webbridge-scene-after-commit.json` — служебный файл; не включать его в коммиты без отдельной проверки.
 

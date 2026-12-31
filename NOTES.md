@@ -32,9 +32,9 @@
 - `list` использует `WheelList`: JSON `items` или `bind:"queue"`, фокус, прокрутка, clipping, scrollbar и actions с индексом пункта.
 - Долгий ОК в Player preview открывает `playbackMenu` из JSON; действия вызывают существующие `Opt` Now Playing, для lyrics и сцен без меню сохраняется стандартная панель.
 - Локальный `layout_check.exe` собран LLVM-MinGW с `-static` и yyjson 0.12.0; все сцены проходят проверку.
+- JSON `transition.on:"visible"` задаёт fade/slide; `animation` поддерживает `opacity/x/y`, duration, easing, repeat и alternate по времени кадра.
 
 ## Следующие этапы
 
-1. Добавить переходы и анимации с учётом времени кадра.
-2. Оформить пакет темы со сценами и ресурсами, выбор темы и готовый пример.
+1. Оформить пакет темы со сценами и ресурсами, выбор темы и готовый пример.
 3. PNG-превью и визуальный редактор — после v1.

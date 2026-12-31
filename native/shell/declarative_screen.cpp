@@ -21,8 +21,10 @@ bool DeclarativeScreen::onAction(Action action, int steps) {
 }
 bool DeclarativeScreen::tick(int64_t now) {
   bool changed = scene_.refresh(g_dashboardAssets, now);
-  return std::exchange(dirty_, false) || changed;
+  return std::exchange(dirty_, false) || changed || scene_.animating(now);
 }
+bool DeclarativeScreen::step(float) { return scene_.animating(now_ns()); }
+int64_t DeclarativeScreen::wakeAt() const { return scene_.animating(now_ns()) ? now_ns() : 0; }
 
 void DeclarativeScreen::draw(Env& e, float w, float h) {
   if (scene_.valid()) {

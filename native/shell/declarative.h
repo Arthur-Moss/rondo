@@ -78,6 +78,7 @@ class DeclarativeScene {
   bool refresh(const std::string& assetsDir, int64_t now, bool force = false);
   bool valid() const;
   bool hasMenu() const;
+  bool animating(int64_t now) const;
   std::string source() const;
   void draw(SceneContext& context);
   void draw(PlaybackSceneContext& context);

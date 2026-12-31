@@ -16,6 +16,8 @@ class DeclarativeScreen : public Screen {
   void onShow() override;
   bool onAction(Action action, int steps) override;
   bool tick(int64_t now) override;
+  bool step(float) override;
+  int64_t wakeAt() const override;
   void draw(Env& e, float w, float h) override;
 
  protected:

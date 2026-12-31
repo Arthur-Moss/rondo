@@ -418,11 +418,11 @@ class NowPlayingScreen : public Screen {
       if (lyrics_.layoutSome(3 * kMs)) changed = true;
       changed |= lyrics_.update(PlayerHost::positionAt(s, now), s.durationMs, now);
     }
-    return changed;
+    return changed || scene_.animating(now);
   }
   bool step(float) override {
     int64_t now = now_ns();
-    return changing(now) || chapterChanging(now) || (lyricsOn() && !bookNow() && lyrics_.animating(now_));
+    return changing(now) || chapterChanging(now) || scene_.animating(now) || (lyricsOn() && !bookNow() && lyrics_.animating(now_));
   }
   int64_t wakeAt() const override {
     int64_t t = scrub_.deadline();
@@ -433,7 +433,7 @@ class NowPlayingScreen : public Screen {
     // (after the loop had asked whether anything moves), the slide waited for the loop's next look,
     // 250 ms later: most of its 320 ms were gone, and the cover jumped instead of sliding.
     if (hintAt_ && now_ns() - hintAt_ < 1000 * kMs) sooner(now_ns() + 4 * kMs);
-    if (changing(now_ns()) || chapterChanging(now_ns())) sooner(now_ns());
+    if (changing(now_ns()) || chapterChanging(now_ns()) || scene_.animating(now_ns())) sooner(now_ns());
     if (lyricsOn() && !bookNow()) {
       if (loadPending_) sooner(now_ns() + 20 * kMs);  // the loader's answer
       if (lyrics_.layingOut()) sooner(now_ns());  // the next slice of the layout
