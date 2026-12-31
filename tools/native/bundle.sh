@@ -36,6 +36,7 @@ cp "$ROOT/native/assets/advances.bin" "$ROOT/native/assets/kerning.bin" "$STAGE/
 cp "$ROOT"/native/dashboard/dist/{index.html,app.js,app.css,app.js.gz,app.css.gz} "$STAGE/dashboard/"
 cp "$ROOT"/lang/*.json "$STAGE/lang/"
 cp "$ROOT"/native/assets/themes/*.{json,png} "$STAGE/themes/"
+cp -R "$ROOT/native/assets/theme-examples" "$STAGE/theme-examples"
 cp "$ROOT/firmware/rondo/start" "$STAGE/start"
 echo "$VERSION" > "$STAGE/VERSION"
 chmod 755 "$STAGE/rondo" "$STAGE/start"

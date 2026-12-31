@@ -34,8 +34,9 @@
 - Локальный `layout_check.exe` собран LLVM-MinGW с `-static` и yyjson 0.12.0; все сцены проходят проверку.
 - JSON `transition.on:"visible"` задаёт fade/slide; `animation` поддерживает `opacity/x/y`, duration, easing, repeat и alternate по времени кадра.
 - Пакет `Rondo/themes/<id>/theme.json` содержит `scenes.nowPlaying`; выбор сохраняется в Settings → Theme, ошибка пакета включает встроенную сцену.
+- Пример `theme-examples/aurora` содержит сцену, PNG и повторяющуюся animation; формат описан в `docs/themes.md`.
 
 ## Следующие этапы
 
-1. Подготовить готовую тему-пример и краткое описание формата.
-3. PNG-превью и визуальный редактор — после v1.
+1. Контрольная проверка 2 на Y1: пакет Aurora, выбор темы, анимации и fallback.
+2. PNG-превью и визуальный редактор — после v1.

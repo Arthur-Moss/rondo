@@ -24,6 +24,7 @@
 - Контрольная проверка 1 пройдена на реальном Y1: `43f0f4a`, CI #37; управление, `list` и меню долгого ОК подтверждены.
 - JSON-переходы `visible` и animations `opacity/x/y` — IMPLEMENTED; локальный `layout_check` проходит.
 - Пакеты `Rondo/themes/<id>/theme.json`, выбор Now Playing theme в Settings и fallback — IMPLEMENTED.
+- Тема-пример Aurora и формат `docs/themes.md` — IMPLEMENTED; локальный checker проверяет её при textScale 1.25/1.4/1.55.
 - Фактические результаты, ошибки и ближайшие этапы — в `NOTES.md`.
 - `webbridge-scene-after-commit.json` — служебный файл; не включать его в коммиты без отдельной проверки.
 
