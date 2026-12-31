@@ -1,6 +1,7 @@
 {
   "version": 1,
   "id": "player_preview",
+  "menu": "playbackMenu",
   "vars": {
     "margin": 16,
     "headerH": 28,
@@ -341,6 +342,43 @@
             "focused": { "borderColor": "ink" },
             "active": { "background": "accent", "color": "dark" }
           }
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "layer": 8,
+      "visible": "menuOpen",
+      "frame": { "x": 0, "y": 0, "w": "screen.w", "h": "screen.h" },
+      "children": [
+        {
+          "type": "rect",
+          "frame": { "x": 0, "y": 0, "w": "parent.w", "h": "parent.h" },
+          "color": "#b4000000"
+        },
+        {
+          "id": "menuPanel",
+          "type": "rect",
+          "frame": { "x": "(parent.w-224)/2", "y": "(parent.h-190)/2", "w": 224, "h": 190 },
+          "radius": 10,
+          "color": "#f21e1e20"
+        },
+        {
+          "id": "playbackMenu",
+          "type": "list",
+          "frame": { "x": "menuPanel.x+5", "y": "menuPanel.y+5", "w": 214, "h": 180 },
+          "rowHeight": 34,
+          "fontSize": 12,
+          "color": "ink",
+          "focusBackground": "ink",
+          "focusColor": "dark",
+          "items": [
+            { "bind": "scrubOption", "icon": "Seek", "action": "startScrub" },
+            { "bind": "upNextOption", "icon": "Queue", "action": "openQueue" },
+            { "bind": "shuffleOption", "icon": "Shuffle", "action": "toggleShuffle" },
+            { "bind": "repeatOption", "icon": "Repeat", "action": "cycleRepeat" },
+            { "bind": "sleepOption", "icon": "Moon", "action": "openSleepTimer" }
+          ]
         }
       ]
     }

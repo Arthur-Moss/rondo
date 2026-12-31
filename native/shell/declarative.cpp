@@ -669,6 +669,11 @@ yyjson_doc* readScene(const std::string& path) {
     yyjson_doc_free(doc);
     return nullptr;
   }
+  if (yyjson_obj_get(root, "menu") && !yyjson_is_str(yyjson_obj_get(root, "menu"))) {
+    sceneError(path, root, "menu must be a component id string");
+    yyjson_doc_free(doc);
+    return nullptr;
+  }
   int count = 0;
   if (!validateNodes(yyjson_obj_get(root, "components"), 0, &count, path) || count == 0) {
     if (count == 0) sceneError(path, root, "scene has no components");
@@ -712,6 +717,7 @@ bool PlaybackSceneBindings::flag(const std::string& name) const {
   if (name == "buffering") return st.buffering;
   if (name == "scrubbing") return c.scrubbing;
   if (name == "notScrubbing") return !c.scrubbing;
+  if (name == "menuOpen") return c.menuOpen;
   if (name == "shuffle") return st.shuffle;
   if (name == "repeat") return st.repeat;
   if (name == "hasTrack") return !c.path.empty();
@@ -746,6 +752,18 @@ std::string PlaybackSceneBindings::text(const std::string& bind) const {
   }
   if (bind == "header") return tr("nowPlaying.header");
   if (bind == "upNextHeader") return tr("nowPlaying.upNextHeader");
+  if (bind == "scrubOption")
+    return !c.book ? tr("nowPlaying.scrub") : c.book->skips ? tr("book.np.scrubBook") : tr("book.np.scrubChapter");
+  if (bind == "upNextOption") return tr("nowPlaying.upNext");
+  if (bind == "shuffleOption") return tr("nowPlaying.shuffle", {{"state", st.shuffle ? tr("common.on") : tr("common.off")}});
+  if (bind == "repeatOption")
+    return tr("nowPlaying.repeat", {{"mode", st.repeat == 1 ? tr("nowPlaying.repeatAll")
+                                                : st.repeat == 2 ? tr("nowPlaying.repeatOne") : tr("common.off")}});
+  if (bind == "sleepOption") {
+    SleepMode mode = sleepMode();
+    std::string state = mode == SleepMode::Off ? tr("common.off") : mode == SleepMode::Minutes ? sleepMark() : sleepEndName();
+    return tr("sleep.option", {{"state", state}});
+  }
   if (bind == "queuePosition") {
     if (c.book && !c.book->skips && c.chapter >= 0)
       return tr("book.np.chapterOf", {{"number", c.chapter + 1}, {"total", c.book->chapters.size()}});
@@ -796,6 +814,9 @@ DeclarativeScene::DeclarativeScene(std::string id) : impl_(std::make_unique<Impl
 }
 DeclarativeScene::~DeclarativeScene() = default;
 bool DeclarativeScene::valid() const { return impl_->doc != nullptr; }
+bool DeclarativeScene::hasMenu() const {
+  return impl_->doc && yyjson_is_str(yyjson_obj_get(yyjson_doc_get_root(impl_->doc), "menu"));
+}
 std::string DeclarativeScene::source() const { return impl_->activeSource; }
 
 bool DeclarativeScene::refresh(const std::string& assetsDir, int64_t now, bool force) {

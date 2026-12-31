@@ -60,6 +60,7 @@ struct PlaybackSceneContext : SceneContext {
   float changeT = 1, chapterT = 1;
   int changeDir = 1, chapterDir = 1;
   bool scrubbing = false;
+  bool menuOpen = false;
   float scrubMarker = -1;
   bool* artMissing = nullptr;
   bool previous = false;
@@ -76,6 +77,7 @@ class DeclarativeScene {
 
   bool refresh(const std::string& assetsDir, int64_t now, bool force = false);
   bool valid() const;
+  bool hasMenu() const;
   std::string source() const;
   void draw(SceneContext& context);
   void draw(PlaybackSceneContext& context);

@@ -319,6 +319,13 @@ class NowPlayingScreen : public Screen {
 
   bool onAction(Action a, int steps) override {
     if (options_) {
+      if (customMenu()) {
+        if (a == Action::Back || a == Action::LongSelect) {
+          options_ = false;
+          return true;
+        }
+        return scene_.handleAction(a, steps, [this](const std::string& name, int index) { return sceneAction(name, index); });
+      }
       int n = int(options().size());
       switch (a) {
         case Action::Up: cursor_ = (cursor_ + n - 1) % n; break;
@@ -457,7 +464,7 @@ class NowPlayingScreen : public Screen {
       e.c.fill({0, 0, e.dpf(2), h}, rgb(0xf2b84b));
       drawLyricsPage(e, w, h, s, path);
       if (scrub_.active) drawScrubBubble(e, w, h, scrub_.target, scrub_.from);
-      if (options_) drawOptions(e, w, h, s);
+      if (options_ && !customMenu()) drawOptions(e, w, h, s);
       e.c.layer(0);
       return;
     }
@@ -488,6 +495,7 @@ class NowPlayingScreen : public Screen {
       context.changeT = t, context.chapterT = chapterT(e.now);
       context.changeDir = changeDir_, context.chapterDir = chapterDir_;
       context.scrubbing = scrub_.active;
+      context.menuOpen = options_;
       context.scrubMarker = scrub_.fraction(s.durationMs);
       context.artMissing = &artMissing_;
       scene_.draw(context);
@@ -504,11 +512,13 @@ class NowPlayingScreen : public Screen {
       if (bv.b) drawScrubBubble(e, w, h, shown(scrub_.target), shown(scrub_.from));
       else drawScrubBubble(e, w, h, scrub_.target, scrub_.from);
     }
-    if (options_) drawOptions(e, w, h, s);
+    if (options_ && !customMenu()) drawOptions(e, w, h, s);
     e.c.layer(0);
   }
 
  private:
+  bool customMenu() const { return !lyricsOn() && scene_.hasMenu(); }
+
   // the audiobook playing (b null: music), the chapter at `pos`, its part of the file and the speed
   struct BookView {
     const BookPlay* b = nullptr;
@@ -694,6 +704,28 @@ class NowPlayingScreen : public Screen {
   // none; a streamed one, Download) or an audiobook's, and the sleep timer for both
   // an episode (podcasts.h) also has Episodes up next when some wait, and Download while it streams
   enum class Opt { Scrub, UpNext, Shuffle, Repeat, Rating, Download, Sleep, Chapters, AddBookmark, Bookmarks, Speed, BackToMusic, EpisodesNext, EpisodeDownload };
+  bool sceneAction(const std::string& name, int index) {
+    if (name == "playQueueItem") {
+      if (index < 0 || index >= g_player.state().count) return false;
+      options_ = false;
+      g_player.jumpTo(index);
+      return true;
+    }
+    Opt opt;
+    if (name == "startScrub") opt = Opt::Scrub;
+    else if (name == "openQueue") opt = Opt::UpNext;
+    else if (name == "toggleShuffle") opt = Opt::Shuffle;
+    else if (name == "cycleRepeat") opt = Opt::Repeat;
+    else if (name == "openSleepTimer") opt = Opt::Sleep;
+    else if (name == "openChapters") opt = Opt::Chapters;
+    else if (name == "addBookmark") opt = Opt::AddBookmark;
+    else if (name == "openBookmarks") opt = Opt::Bookmarks;
+    else if (name == "openBookSpeed") opt = Opt::Speed;
+    else if (name == "backToMusic") opt = Opt::BackToMusic;
+    else return false;
+    chooseOption(opt);
+    return true;
+  }
   static bool episodeStreaming(const BookPlay* b) {
     PlayerState s = g_player.state();
     if (b && isRssKey(b->key)) return isStream(s.path) && downloadedRss(rssIdOf(b->key)).empty();  // the main menu's Podcasts'
@@ -797,12 +829,14 @@ class NowPlayingScreen : public Screen {
     return Icon::Seek;
   }
   void chooseOption() {
-    PlayerState s = g_player.state();
     std::vector<Opt> opts = options();
-    if (cursor_ < 0 || cursor_ >= int(opts.size())) return;
+    if (cursor_ >= 0 && cursor_ < int(opts.size())) chooseOption(opts[size_t(cursor_)]);
+  }
+  void chooseOption(Opt choice) {
+    PlayerState s = g_player.state();
     const BookPlay* book = bookNow();
     std::string key = book ? book->key : std::string();
-    switch (opts[size_t(cursor_)]) {
+    switch (choice) {
       case Opt::Scrub:
         options_ = false;
         scrub_.begin();

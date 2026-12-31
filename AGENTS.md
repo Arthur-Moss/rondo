@@ -21,6 +21,7 @@
 - Лог ошибок сцены — IMPLEMENTED: элемент и причина выводятся для JSON, типов и expressions; затем проверка расположения на ПК в CI.
 - Проверка расположения — IMPLEMENTED: `scene_expression` и `scene_flow` общие для Runtime и PC-checker при всех textScale; CI #34 подтвердил проверку текстов и кнопок, ARM-сборку и упаковку.
 - Управление Player preview использует общий `NowPlayingScreen` (CI #35); `list` на `WheelList` — IMPLEMENTED.
+- Меню долгого ОК Player preview описано списком `playbackMenu` в JSON и использует действия Now Playing; требуется контрольная проверка 1 на Y1.
 - Фактические результаты, ошибки и ближайшие этапы — в `NOTES.md`.
 - `webbridge-scene-after-commit.json` — служебный файл; не включать его в коммиты без отдельной проверки.
 
