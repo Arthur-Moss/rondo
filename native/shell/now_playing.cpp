@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <unordered_map>
+#include <utility>
 
 #include "../core/lyrics.h"
 #include "app.h"
@@ -301,7 +302,7 @@ class NowPlayingScreen : public Screen {
  public:
   // Opening Now Playing starts on playback unless the user explicitly chose automatic lyrics.
   // Center still toggles lyrics for this visit; "Open lyrics automatically" controls every new one.
-  explicit NowPlayingScreen(bool forcePlayback = false) {
+  explicit NowPlayingScreen(bool forcePlayback = false, std::string sceneId = "now_playing") : scene_(std::move(sceneId)) {
     showLyrics(forcePlayback ? false : g_config.behavior.lyricsOnOpen);
     // an audiobook: the chapter playing is what the bar and the scrubber cover
     scrub_.range = [](int64_t& lo, int64_t& hi) {
@@ -907,7 +908,7 @@ class NowPlayingScreen : public Screen {
       e.c.shape({x + pw - e.dpf(3.5f), by, e.dpf(2), barH}, e.dpf(1), whiteA(110));
     }
   }
-  DeclarativeScene scene_{"now_playing"};
+  DeclarativeScene scene_;
   Scrubber scrub_;
   LyricsView lyrics_;
   Requests requests_;
@@ -1000,6 +1001,7 @@ class NowPlayingScreen : public Screen {
 }  // namespace
 
 std::unique_ptr<Screen> makeNowPlayingPreview() { return std::make_unique<NowPlayingScreen>(); }
+std::unique_ptr<Screen> makePlayerPreview() { return std::make_unique<NowPlayingScreen>(true, "player_preview"); }
 
 void openNowPlaying(bool forcePlayback) {
   // the radio is what's playing

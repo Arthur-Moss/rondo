@@ -743,7 +743,8 @@ void DeclarativeScene::draw(SceneContext& context, PlaybackSceneContext* playbac
   size_t i, n;
   yyjson_val* node;
   yyjson_arr_foreach(yyjson_obj_get(root, "components"), i, n, node) drawNode(s, node, screen);
-  if (s.focus >= int(s.actions.size())) s.focus = 0;
+  if (playback) s.focus = -1;
+  else if (s.focus >= int(s.actions.size())) s.focus = 0;
   context.e.c.layer(0);
   s.context = nullptr;
   s.playback = nullptr;
