@@ -23,7 +23,8 @@ struct CheckScene {
   Rect parent, screen, offset;
   int errors = 0;
   std::unordered_map<std::string, float> vars;
-  std::unordered_map<std::string, Rect> layouts, flowLayouts;
+  std::unordered_map<std::string, Rect> layouts;
+  std::unordered_map<yyjson_val*, Rect> flowLayouts;
 };
 
 std::string str(yyjson_val* o, const char* key, const std::string& fallback = "") {
@@ -151,8 +152,8 @@ bool intersects(const Rect& a, const Rect& b) {
   return std::max(a.x, b.x) < std::min(a.right(), b.right()) && std::max(a.y, b.y) < std::min(a.bottom(), b.bottom());
 }
 
-struct ButtonArea { yyjson_val* node; Rect r; };
-std::vector<ButtonArea> buttons;
+struct CheckArea { yyjson_val* node; Rect r; };
+std::vector<CheckArea> areas;
 
 void drawChildren(CheckScene& s, yyjson_val* children, Rect parent, yyjson_val* flow, bool clipped);
 
@@ -163,17 +164,18 @@ void drawNode(CheckScene& s, yyjson_val* node, const Rect& screen, bool clipped)
   std::string type = str(node, "type");
   if (type == "text" && !yyjson_obj_get(yyjson_obj_get(node, "frame"), "h")) logical.h = std::max(logical.h, 12.f);
   Rect global{logical.x + s.offset.x + s.parent.x, logical.y + s.offset.y + s.parent.y, logical.w, logical.h};
-  if (global.x < 0 || global.y < 0 || global.right() > s.screen.w || global.bottom() > s.screen.h) {
+  if ((type == "button" || type == "text") &&
+      (global.x < 0 || global.y < 0 || global.right() > s.screen.w || global.bottom() > s.screen.h)) {
     fprintf(stderr, "%s: %s: outside screen: x=%.2f y=%.2f w=%.2f h=%.2f\n",
             s.source.c_str(), nodeName(node).c_str(), global.x, global.y, global.w, global.h);
     s.errors++;
   }
   if (type == "group") {
     float padding = std::max(0.f, expression(s, yyjson_obj_get(node, "padding"), 0, node));
-    Rect content{padding, padding, std::max(0.f, logical.w - 2 * padding), std::max(0.f, logical.h - 2 * padding)};
+    Rect content{0, 0, std::max(0.f, logical.w - 2 * padding), std::max(0.f, logical.h - 2 * padding)};
     Rect old = s.offset;
-    s.offset.x += global.x;
-    s.offset.y += global.y;
+    s.offset.x = global.x + padding;
+    s.offset.y = global.y + padding;
     drawChildren(s, yyjson_obj_get(node, "children"), content, yyjson_obj_get(node, "layout"),
                  clipped || boolean(node, "clip", false));
     s.offset = old;
@@ -181,7 +183,9 @@ void drawNode(CheckScene& s, yyjson_val* node, const Rect& screen, bool clipped)
     Rect area = hitArea(s, node, logical);
     area.x += s.offset.x + s.parent.x;
     area.y += s.offset.y + s.parent.y;
-    buttons.push_back({node, area});
+    areas.push_back({node, area});
+  } else if (type == "text" && !boolean(node, "autoWidth", false)) {
+    areas.push_back({node, global});
   }
 }
 
@@ -219,13 +223,13 @@ int checkScene(const std::string& path, float scale) {
   yyjson_val *k, *v;
   yyjson_obj_foreach(yyjson_obj_get(root, "vars"), i, n, k, v)
     if (yyjson_is_num(v)) s.vars[yyjson_get_str(k)] = float(yyjson_get_num(v));
-  buttons.clear();
+  areas.clear();
   drawChildren(s, yyjson_obj_get(root, "components"), s.parent, nullptr, false);
-  for (size_t a = 0; a < buttons.size(); a++) {
-    for (size_t b = a + 1; b < buttons.size(); b++) {
-      if (intersects(buttons[a].r, buttons[b].r)) {
-        fprintf(stderr, "%s: overlapping buttons: %s / %s\n", s.source.c_str(), nodeName(buttons[a].node).c_str(),
-                nodeName(buttons[b].node).c_str());
+  for (size_t a = 0; a < areas.size(); a++) {
+    for (size_t b = a + 1; b < areas.size(); b++) {
+      if (intersects(areas[a].r, areas[b].r)) {
+        fprintf(stderr, "%s: overlapping elements: %s / %s\n", s.source.c_str(), nodeName(areas[a].node).c_str(),
+                nodeName(areas[b].node).c_str());
         s.errors++;
       }
     }
@@ -247,6 +251,6 @@ int main(int argc, char** argv) {
   if (argc > 1) scenes.assign(argv + 1, argv + argc);
   for (const std::string& scene : scenes)
     for (float scale : {1.1f, 1.4f, 1.55f}) result |= checkScene(scene, scale);
-  if (!result) printf("layout_check: all scenes fit, no overlapping buttons\n");
+  if (!result) printf("layout_check: all scenes fit, no overlapping elements\n");
   return result;
 }

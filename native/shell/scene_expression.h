@@ -17,7 +17,7 @@ class Expression {
   float eval(bool* valid) {
     float v = sum();
     space();
-    *valid = ok_ && *p_ == 0 && isfinite(v);
+    *valid = ok_ && *p_ == 0 && std::isfinite(v);
     return *valid ? v : 0;
   }
 

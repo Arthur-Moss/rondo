@@ -62,6 +62,7 @@ jobs:
 
       - name: Check scene layouts on PC
         run: |
+          mkdir -p native/build
           g++ -std=c++17 -O2 -I native/third_party/src/yyjson-0.12.0/src \
             tools/native/layout_check.cpp \
             native/third_party/src/yyjson-0.12.0/src/yyjson.c \
